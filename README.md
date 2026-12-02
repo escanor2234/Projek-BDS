@@ -1,18 +1,27 @@
 # Replikasi database lokal
 
 Jalankan `docker compose up -d`, lalu cek `docker compose ps -a`. Gunakan
-`.env` dengan pengaturan MongoDB, ClickHouse, dan PostGIS yang sudah ada.
-`mongodb-key` dan `mongodb-init` adalah layanan sekali jalan: `Exited (0)`
-berarti berhasil. Volume database lama tetap digunakan; jangan pakai
-`docker compose down -v` jika data perlu disimpan.
+`.env` dengan `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`,
+`MONGO_INITDB_ROOT_USERNAME`, `MONGO_INITDB_ROOT_PASSWORD`, `CLICKHOUSE_DB`,
+`CLICKHOUSE_USER`, dan `CLICKHOUSE_PASSWORD`. `postgres-replication-init`,
+`mongodb-key`, `mongodb-init`, dan `clickhouse-init` adalah layanan sekali
+jalan: `Exited (0)` berarti berhasil.
+
+`docker-compose.yml` memakai proyek `biotrack-replicated` dengan volume dan
+port terpisah dari stack lama. Jangan mengubah nama proyek ke nama stack lama.
+Data lama tidak dimigrasikan otomatis. Jangan menjalankan `docker compose down -v`
+jika data pada stack baru perlu disimpan. Port di bawah hanya dipublikasikan
+ke localhost. Dataset yang tersedia dipasang hanya untuk dibaca; tidak ada
+impor otomatis atau sinkronisasi antara ketiga jenis database.
 
 ## PostgreSQL / PostGIS
 
-`postgres` adalah primary untuk baca/tulis. `postgres-replica` adalah standby
+`pg-primary` adalah primary untuk baca/tulis. `pg-replica` adalah standby
 baca-saja dengan streaming replication asinkron. Dari host, gunakan
-`127.0.0.1:${POSTGRES_PORT}` untuk primary dan `127.0.0.1:5433` untuk standby
-(bisa diubah lewat `POSTGRES_REPLICA_PORT`). Di jaringan Compose, keduanya
-menggunakan port `5432` dengan nama service masing-masing.
+`127.0.0.1:15432` untuk primary dan `127.0.0.1:15433` untuk standby.
+HAProxy menyediakan jalur baca/tulis di `15000`, baca-saja di `15001`, dan
+statistik di `http://127.0.0.1:18404/stats`. Di jaringan Compose, kedua
+node PostgreSQL menggunakan port `5432` dengan nama service masing-masing.
 
 `postgres-replication-init` membuat akun replikasi dengan password acak dan
 berhenti dengan `Exited (0)` jika berhasil. Standby mengisi volume terpisah
@@ -30,7 +39,7 @@ Status normal adalah `postgres-replica | streaming | async`. Di standby,
 Tidak ada failover otomatis. Jika primary gagal, transaksi yang belum tersalin
 mungkin hilang. Primary menyisakan setidaknya 256 MB WAL untuk standby; jika
 standby tertinggal dan WAL yang dibutuhkan sudah terhapus, buat ulang standby
-dari backup baru. Jangan hapus volume `postgres_data` milik primary.
+dari backup baru. Jangan hapus volume `pg_primary_data` milik primary.
 
 ## MongoDB
 
@@ -43,19 +52,20 @@ jika mengandung karakter khusus):
 mongodb://USER:PASSWORD@mongodb:27017,mongodb-2:27017,mongodb-3:27017/?replicaSet=rs0&authSource=admin
 ```
 
-Untuk aplikasi di host, `127.0.0.1:${MONGO_PORT}` dengan `directConnection=true`
+Untuk aplikasi di host, `127.0.0.1:37017` dengan `directConnection=true`
 cocok untuk inspeksi node pertama, bukan untuk failover otomatis, karena
 alamat anggota yang diumumkan replica set hanya tersedia di jaringan Docker.
 
 ## ClickHouse
 
 Cluster `gbif` terdiri dari satu shard, dua replika, dan satu Keeper. Dari
-host, gunakan port dari `.env` untuk node pertama (HTTP `8123`, native `9000`
-secara umum) dan HTTP `8124` / native `9001` untuk node kedua. Port node kedua
-bisa diatur dengan `CLICKHOUSE_HTTP_PORT_2` dan `CLICKHOUSE_NATIVE_PORT_2`.
+host, gunakan HTTP `18123` / native `19000` untuk node pertama dan HTTP `18124`
+/ native `19001` untuk node kedua. Jika perlu mengganti port host, lihat
+variabel `BIOTRACK_*_PORT` di `docker-compose.yml`.
 
-Buat tabel di kedua node dengan `ON CLUSTER gbif` dan gunakan engine replikasi.
-Contoh (ganti `nama_database` dengan nilai `CLICKHOUSE_DB`):
+`clickhouse-init` membuat tabel `replication_demo` di kedua node. Untuk tabel
+proyek, buat skema di kedua node dengan `ON CLUSTER gbif` dan gunakan engine
+replikasi. Contoh (ganti `nama_database` dengan nilai `CLICKHOUSE_DB`):
 
 ```sql
 CREATE TABLE nama_database.contoh ON CLUSTER gbif (id UInt64)
