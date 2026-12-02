@@ -1,7 +1,25 @@
+name: biotrack-replicated
+
+x-mongo-node: &mongo-node
+  image: mongo:8
+  restart: unless-stopped
+  command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--keyFile", "/run/mongo-key/keyfile", "--wiredTigerCacheSizeGB", "0.25"]
+  depends_on:
+    mongodb-key:
+      condition: service_completed_successfully
+  healthcheck:
+    test: ["CMD-SHELL", "mongosh --host $$(hostname) --quiet --eval 'quit(db.adminCommand({ping: 1}).ok ? 0 : 1)'"]
+    interval: 5s
+    timeout: 5s
+    retries: 24
+
+x-mongo-env: &mongo-env
+  MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?set in .env}
+  MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?set in .env}
+
 services:
-  postgres:
+  pg-primary:
     image: postgis/postgis:17-3.5
-    container_name: gbif_postgres
     restart: unless-stopped
     command:
       - postgres
@@ -15,156 +33,216 @@ services:
       - hot_standby=on
       - -c
       - wal_keep_size=256MB
+      - -c
+      - hba_file=/etc/postgres-replication/pg_hba.conf
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_REPLICATOR_USER: ${POSTGRES_REPLICATOR_USER}
-      POSTGRES_REPLICATOR_PASSWORD: ${POSTGRES_REPLICATOR_PASSWORD}
     ports:
-      - "${POSTGRES_PORT}:5432"
+      - "127.0.0.1:${BIOTRACK_POSTGRES_PRIMARY_PORT:-15432}:5432"
+    networks:
+      default:
+        aliases: [postgres]
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./infra/postgres/01_init_replication.sh:/docker-entrypoint-initdb.d/01_init_replication.sh:ro
-      - ./database/postgres/schema.sql:/docker-entrypoint-initdb.d/02_schema.sql:ro
+      - pg_primary_data:/var/lib/postgresql/data
+      - ./docker/postgres/primary-hba.conf:/etc/postgres-replication/pg_hba.conf:ro
+      - ./datasets:/datasets:ro
     deploy:
       resources:
         limits:
           cpus: "2.0"
           memory: 2G
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
-  postgres-replica:
+  postgres-replication-init:
     image: postgis/postgis:17-3.5
-    container_name: gbif_postgres_replica
-    restart: unless-stopped
+    restart: "no"
     depends_on:
-      postgres:
+      pg-primary:
         condition: service_healthy
     environment:
-      PGPASSWORD: ${POSTGRES_REPLICATOR_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["/bin/sh", "/opt/postgres-replication/init.sh"]
+    volumes:
+      - ./docker/postgres:/opt/postgres-replication:ro
+      - postgres_replication_auth:/run/postgres-replication
+
+  pg-replica:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    depends_on:
+      postgres-replication-init:
+        condition: service_completed_successfully
+    environment:
+      PGDATA: /var/lib/postgresql/data/standby
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_REPLICATOR_USER: ${POSTGRES_REPLICATOR_USER}
     ports:
-      - "${POSTGRES_REPLICA_PORT}:5432"
+      - "127.0.0.1:${BIOTRACK_POSTGRES_REPLICA_PORT:-15433}:5432"
     volumes:
-      - postgres_replica_data:/var/lib/postgresql/data
-    entrypoint:
-      - /bin/bash
-      - -c
-      - |
-        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
-          rm -rf /var/lib/postgresql/data/*
-          until pg_basebackup -h postgres -D /var/lib/postgresql/data -U ${POSTGRES_REPLICATOR_USER} -Fp -Xs -P -R; do
-            echo "Waiting for postgres primary..."
-            sleep 2
-          done
-          chown -R postgres:postgres /var/lib/postgresql/data
-          chmod 700 /var/lib/postgresql/data
-        fi
-        exec docker-entrypoint.sh postgres -c hot_standby=on
+      - pg_replica_data:/var/lib/postgresql/data
+      - postgres_replication_auth:/run/postgres-replication:ro
+      - ./docker/postgres:/opt/postgres-replication:ro
+    entrypoint: ["/bin/sh", "/opt/postgres-replication/standby.sh"]
     deploy:
       resources:
         limits:
           cpus: "2.0"
           memory: 2G
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
+      test: ["CMD-SHELL", "psql -XAt -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -c 'SELECT pg_is_in_recovery()' | grep -qx t"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 24
 
   haproxy:
-    image: haproxy:2.9-alpine
-    container_name: gbif_haproxy
+    image: haproxy:3.2-alpine
     restart: unless-stopped
     depends_on:
-      postgres:
+      pg-primary:
         condition: service_healthy
-      postgres-replica:
+      pg-replica:
         condition: service_healthy
     ports:
-      - "${HAPROXY_RW_PORT}:5000"
-      - "${HAPROXY_RO_PORT}:5001"
-      - "${HAPROXY_STATS_PORT}:8404"
+      - "127.0.0.1:${BIOTRACK_HAPROXY_RW_PORT:-15000}:5000"
+      - "127.0.0.1:${BIOTRACK_HAPROXY_RO_PORT:-15001}:5001"
+      - "127.0.0.1:${BIOTRACK_HAPROXY_STATS_PORT:-18404}:8404"
     volumes:
-      - ./infra/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./docker/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     deploy:
       resources:
         limits:
           cpus: "0.5"
           memory: 256M
 
-  mongodb:
+  mongodb-key:
     image: mongo:8
-    container_name: gbif_mongodb
-    restart: unless-stopped
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -s /keys/keyfile ]; then
+          umask 077
+          openssl rand -base64 756 > /keys/keyfile.tmp
+          chown mongodb:mongodb /keys/keyfile.tmp
+          mv /keys/keyfile.tmp /keys/keyfile
+        fi
+    volumes:
+      - mongodb_key:/keys
+
+  mongodb:
+    <<: *mongo-node
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      <<: *mongo-env
       MONGO_INITDB_DATABASE: biotrack
     ports:
-      - "${MONGO_PORT}:27017"
+      - "127.0.0.1:${BIOTRACK_MONGO_PORT:-37017}:27017"
     volumes:
       - mongodb_data:/data/db
-      - ./database/mongodb/indexes.js:/docker-entrypoint-initdb.d/indexes.js:ro
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 2G
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "mongosh",
-          "--quiet",
-          "--eval",
-          "db.adminCommand('ping')"
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - mongodb_key:/run/mongo-key:ro
+      - ./datasets:/datasets:ro
 
-  clickhouse:
-    image: clickhouse/clickhouse-server:25.8
-    container_name: gbif_clickhouse
+  mongodb-2:
+    <<: *mongo-node
+    volumes:
+      - mongodb_data_2:/data/db
+      - mongodb_key:/run/mongo-key:ro
+
+  mongodb-3:
+    <<: *mongo-node
+    volumes:
+      - mongodb_data_3:/data/db
+      - mongodb_key:/run/mongo-key:ro
+
+  mongodb-init:
+    image: mongo:8
+    restart: "no"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      mongodb-2:
+        condition: service_healthy
+      mongodb-3:
+        condition: service_healthy
+    environment: *mongo-env
+    entrypoint: ["mongosh", "mongodb://mongodb:27017/admin?directConnection=true", "--quiet", "--file", "/init-replica.js"]
+    volumes:
+      - ./docker/mongodb/init-replica.js:/init-replica.js:ro
+
+  clickhouse-keeper:
+    image: clickhouse/clickhouse-keeper:25.8
     restart: unless-stopped
-    environment:
+    volumes:
+      - clickhouse_keeper_data:/var/lib/clickhouse-keeper
+      - ./docker/clickhouse/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+
+  clickhouse: &clickhouse-node
+    image: clickhouse/clickhouse-server:25.8
+    hostname: clickhouse
+    restart: unless-stopped
+    depends_on:
+      - clickhouse-keeper
+    environment: &clickhouse-env
       CLICKHOUSE_DB: ${CLICKHOUSE_DB}
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     ports:
-      - "${CLICKHOUSE_HTTP_PORT}:8123"
-      - "${CLICKHOUSE_NATIVE_PORT}:9000"
+      - "127.0.0.1:${BIOTRACK_CLICKHOUSE_HTTP_PORT:-18123}:8123"
+      - "127.0.0.1:${BIOTRACK_CLICKHOUSE_NATIVE_PORT:-19000}:9000"
     volumes:
       - clickhouse_data:/var/lib/clickhouse
-      - clickhouse_logs:/var/log/clickhouse-server
-      - ./database/clickhouse/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - ./docker/clickhouse/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./datasets:/datasets:ro
     deploy:
       resources:
         limits:
           cpus: "2.0"
           memory: 2G
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "clickhouse-client --user ${CLICKHOUSE_USER} --password ${CLICKHOUSE_PASSWORD} --query 'SELECT 1'"
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "clickhouse-client --host $$(hostname) --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 24
+
+  clickhouse-2:
+    <<: *clickhouse-node
+    hostname: clickhouse-2
+    ports:
+      - "127.0.0.1:${BIOTRACK_CLICKHOUSE_HTTP_PORT_2:-18124}:8123"
+      - "127.0.0.1:${BIOTRACK_CLICKHOUSE_NATIVE_PORT_2:-19001}:9000"
+    volumes:
+      - clickhouse_data_2:/var/lib/clickhouse
+      - ./docker/clickhouse/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./datasets:/datasets:ro
+
+  clickhouse-init:
+    image: clickhouse/clickhouse-server:25.8
+    restart: "no"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      clickhouse-2:
+        condition: service_healthy
+    environment: *clickhouse-env
+    entrypoint: ["/bin/sh", "/opt/replication/init.sh"]
+    volumes:
+      - ./docker/clickhouse/init.sh:/opt/replication/init.sh:ro
 
 volumes:
-  postgres_data:
-  postgres_replica_data:
+  pg_primary_data:
+  pg_replica_data:
+  postgres_replication_auth:
   mongodb_data:
+  mongodb_data_2:
+  mongodb_data_3:
+  mongodb_key:
   clickhouse_data:
-  clickhouse_logs:
+  clickhouse_data_2:
+  clickhouse_keeper_data:
