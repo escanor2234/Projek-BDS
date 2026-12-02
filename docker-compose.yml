@@ -1,47 +1,185 @@
 
-services:
-  postgres:
-    image: postgis/postgis:17-3.5
-    container_name: gbif_postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "${POSTGRES_PORT}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+x-mongodb: &mongodb-node
+  image: mongo:8
+  restart: unless-stopped
+  command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--keyFile", "/run/mongo-key/keyfile"]
+  depends_on:
+    mongodb-key:
+      condition: service_completed_successfully
+  healthcheck:
+    test: ["CMD-SHELL", "mongosh --host $$(hostname) --quiet --eval 'quit(db.adminCommand({ping: 1}).ok ? 0 : 1)'"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
 
-  mongodb:
-    image: mongo:8
-    container_name: gbif_mongodb
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
-    ports:
-      - "${MONGO_PORT}:27017"
-    volumes:
-      - mongodb_data:/data/db
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "mongosh",
-          "--quiet",
-          "--eval",
-          "db.adminCommand('ping')"
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+x-mongodb-env: &mongodb-env
+  MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+  MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+
+services:
+    postgres:
+      image: postgis/postgis:17-3.5
+      container_name: gbif_postgres
+      restart: unless-stopped
+      command: ["postgres", "-c", "wal_level=replica", "-c", "wal_keep_size=256MB", "-c", "hba_file=/etc/postgres-replication/pg_hba.conf"]
+      environment:
+        POSTGRES_USER: ${POSTGRES_USER}
+        POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        POSTGRES_DB: ${POSTGRES_DB}
+      ports:
+        - "${POSTGRES_PORT}:5432"
+      volumes:
+        - postgres_data:/var/lib/postgresql/data
+        - ./docker/postgres/primary-hba.conf:/etc/postgres-replication/pg_hba.conf:ro
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+        interval: 10s
+        timeout: 5s
+        retries: 5
+
+    postgres-replication-init:
+      image: postgis/postgis:17-3.5
+      restart: "no"
+      depends_on:
+        postgres:
+          condition: service_healthy
+      environment:
+        POSTGRES_USER: ${POSTGRES_USER}
+        POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      entrypoint: ["/bin/sh", "/opt/postgres-replication/init.sh"]
+      volumes:
+        - ./docker/postgres:/opt/postgres-replication:ro
+        - postgres_replication_auth:/run/postgres-replication
+
+    postgres-replica:
+      image: postgis/postgis:17-3.5
+      restart: unless-stopped
+      depends_on:
+        postgres-replication-init:
+          condition: service_completed_successfully
+      environment:
+        PGDATA: /var/lib/postgresql/data/standby
+        POSTGRES_USER: ${POSTGRES_USER}
+        POSTGRES_DB: ${POSTGRES_DB}
+      entrypoint: ["/bin/sh", "/opt/postgres-replication/standby.sh"]
+      ports:
+        - "127.0.0.1:${POSTGRES_REPLICA_PORT:-5433}:5432"
+      volumes:
+        - postgres_replica_data:/var/lib/postgresql/data
+        - postgres_replication_auth:/run/postgres-replication:ro
+        - ./docker/postgres:/opt/postgres-replication:ro
+      healthcheck:
+        test: ["CMD-SHELL", "psql -XAt -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -c 'SELECT pg_is_in_recovery()' | grep -qx t"]
+        interval: 5s
+        timeout: 5s
+        retries: 20
+
+    mongodb-key:
+      image: mongo:8
+      restart: "no"
+      entrypoint: ["/bin/sh", "-ec"]
+      command:
+        - |
+          if [ ! -s /keys/keyfile ]; then
+            umask 077
+            openssl rand -base64 756 > /keys/keyfile.tmp
+            chown mongodb:mongodb /keys/keyfile.tmp
+            mv /keys/keyfile.tmp /keys/keyfile
+          fi
+      volumes:
+        - mongodb_key:/keys
+
+    mongodb:
+      <<: *mongodb-node
+      container_name: gbif_mongodb
+      environment: *mongodb-env
+      ports:
+        - "127.0.0.1:${MONGO_PORT}:27017"
+      volumes:
+        - mongodb_data:/data/db
+        - mongodb_key:/run/mongo-key:ro
+
+    mongodb-2:
+      <<: *mongodb-node
+      volumes:
+        - mongodb_data_2:/data/db
+        - mongodb_key:/run/mongo-key:ro
+
+    mongodb-3:
+      <<: *mongodb-node
+      volumes:
+        - mongodb_data_3:/data/db
+        - mongodb_key:/run/mongo-key:ro
+
+    mongodb-init:
+      image: mongo:8
+      restart: "no"
+      depends_on:
+        mongodb:
+          condition: service_healthy
+        mongodb-2:
+          condition: service_healthy
+        mongodb-3:
+          condition: service_healthy
+      environment: *mongodb-env
+      entrypoint: ["mongosh", "mongodb://mongodb:27017/admin?directConnection=true", "--quiet", "--file", "/init-replica.js"]
+      volumes:
+        - ./docker/mongodb/init-replica.js:/init-replica.js:ro
+
+    clickhouse-keeper:
+      image: clickhouse/clickhouse-keeper:25.8
+      restart: unless-stopped
+      volumes:
+        - clickhouse_keeper_data:/var/lib/clickhouse-keeper
+        - ./docker/clickhouse/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+
+    clickhouse: &clickhouse-node
+      image: clickhouse/clickhouse-server:25.8
+      container_name: gbif_clickhouse
+      hostname: clickhouse
+      restart: unless-stopped
+      depends_on:
+        - clickhouse-keeper
+      environment:
+        CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+        CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+        CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+        CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+      ports:
+        - "127.0.0.1:${CLICKHOUSE_HTTP_PORT}:8123"
+        - "127.0.0.1:${CLICKHOUSE_NATIVE_PORT}:9000"
+      volumes:
+        - clickhouse_data:/var/lib/clickhouse
+        - clickhouse_logs:/var/log/clickhouse-server
+        - ./docker/clickhouse/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      healthcheck:
+        test: ["CMD-SHELL", "clickhouse-client --host $$(hostname) --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+        interval: 5s
+        timeout: 5s
+        retries: 20
+
+    clickhouse-2:
+      <<: *clickhouse-node
+      container_name: gbif_clickhouse_2
+      hostname: clickhouse-2
+      ports:
+        - "127.0.0.1:${CLICKHOUSE_HTTP_PORT_2:-8124}:8123"
+        - "127.0.0.1:${CLICKHOUSE_NATIVE_PORT_2:-9001}:9000"
+      volumes:
+        - clickhouse_data_2:/var/lib/clickhouse
+        - clickhouse_logs_2:/var/log/clickhouse-server
+        - ./docker/clickhouse/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
 
 volumes:
   postgres_data:
+  postgres_replica_data:
+  postgres_replication_auth:
   mongodb_data:
+  mongodb_data_2:
+  mongodb_data_3:
+  mongodb_key:
+  clickhouse_data:
+  clickhouse_logs:
+  clickhouse_data_2:
+  clickhouse_logs_2:
+  clickhouse_keeper_data:
