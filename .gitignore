@@ -11,4 +11,7 @@ wheels/
 .env
 
 # data
-datasets/gbif_indonesia.csv
+datasets/*.csv
+datasets/*.tsv
+datasets/*.zip
+!data/processed/
