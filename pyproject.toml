@@ -5,7 +5,11 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "clickhouse-connect>=1.14.0",
     "pandas>=3.1.1",
+    "polars>=2.2.0",
+    "psycopg[binary]>=3.3.9",
     "pygbif>=0.7.0",
+    "pymongo>=4.20.2",
     "python-dotenv>=1.2.4",
 ]
