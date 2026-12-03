@@ -15,3 +15,7 @@ datasets/*.csv
 datasets/*.tsv
 datasets/*.zip
 !data/processed/
+
+# Node / React dashboard
+node_modules/
+dashboard/dist/

@@ -16,7 +16,7 @@ load_dotenv()
 def get_client():
     return clickhouse_connect.get_client(
         host=os.getenv("CLICKHOUSE_HOST", "127.0.0.1"),
-        port=int(os.getenv("BIOTRACK_CLICKHOUSE_HTTP_PORT", os.getenv("CLICKHOUSE_HTTP_PORT", "8123"))),
+        port=int(os.getenv("BIOTRACK_CLICKHOUSE_HTTP_PORT", "18123")),
         username=os.getenv("CLICKHOUSE_USER", "biotrack"),
         password=os.getenv("CLICKHOUSE_PASSWORD", "biotrack_pass"),
         database=os.getenv("CLICKHOUSE_DB", "biotrack"),
