@@ -1,11 +1,8 @@
 """PostgreSQL High Availability & Failover Benchmark (E8).
 
-Tests read queries through HAProxy RO (port 15001) while temporarily
-stopping pg-primary, measuring:
-- read_throughput (req/s)
-- latency_avg_ms, latency_p95_ms
-- failover_time_s (time until queries succeed again after primary stops)
-- error_rate_pct
+Tests read queries (p50, p95, p99) across primary -> replica failover
+with configurable downtime durations (10s, 20s, 30s) and 1x INSERT
+during downtime.
 """
 
 import csv
@@ -21,7 +18,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-OUT_CSV = Path("benchmark/results/postgres_metrics.csv")
+OUT_CSV = Path("benchmark/results/postgres_ha_downtime_metrics.csv")
 
 
 def get_dsns() -> tuple[str, str]:
@@ -37,7 +34,7 @@ def get_dsns() -> tuple[str, str]:
     )
 
 
-def _single_query(primary_dsn: str, replica_dsn: str) -> str:
+def _single_read(primary_dsn: str, replica_dsn: str) -> str:
     for label, dsn in (("primary", primary_dsn), ("replica", replica_dsn)):
         try:
             with psycopg.connect(dsn, connect_timeout=1, options="-c statement_timeout=2000") as conn:
@@ -50,73 +47,101 @@ def _single_query(primary_dsn: str, replica_dsn: str) -> str:
     raise RuntimeError("Both primary and replica failed")
 
 
-def run_ha_test(scale_label: str = "600K", suffix: str = "2", total_requests: int = 25) -> None:
+def _single_write_test(primary_dsn: str) -> str:
+    try:
+        with psycopg.connect(primary_dsn, connect_timeout=2, options="-c statement_timeout=2000") as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO sync_outbox (gbif_id, operation, payload, status)
+                    VALUES (999999999, 'INSERT', '{"test": true}'::jsonb, 'PENDING');
+                    """
+                )
+            conn.commit()
+        return "SUCCESS"
+    except Exception:
+        return "FAILED_AS_EXPECTED"
+
+
+def run_ha_downtime(downtime_s: int = 10, scale_label: str = "900K") -> dict:
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     primary_dsn, replica_dsn = get_dsns()
 
     latencies = []
     errors = 0
     successes = 0
-    failover_start = None
     failover_time_s = 0.0
+    write_status = "NOT_TESTED"
 
-    t_all_start = time.perf_counter()
     pool = ThreadPoolExecutor(max_workers=4)
+    t_all_start = time.perf_counter()
     try:
-        for i in range(total_requests):
-            if i == 8:
-                print(">>> Mematikan pg-primary untuk simulasi failover...", flush=True)
-                failover_start = time.perf_counter()
-                subprocess.run(["docker", "compose", "stop", "pg-primary"], check=False)
+        # Fase 1: 5 request sebelum downtime
+        for _ in range(5):
+            t0 = time.perf_counter()
+            try:
+                fut = pool.submit(_single_read, primary_dsn, replica_dsn)
+                fut.result(timeout=3.0)
+                latencies.append((time.perf_counter() - t0) * 1000.0)
+                successes += 1
+            except (Exception, FuturesTimeout):
+                errors += 1
+            time.sleep(0.2)
+
+        # Fase 2: Matikan pg-primary selama downtime_s detik
+        print(f">>> [PostgreSQL] Mematikan pg-primary selama {downtime_s}s...", flush=True)
+        failover_start = time.perf_counter()
+        subprocess.run(["docker", "compose", "stop", "pg-primary"], check=False)
+
+        write_tested = False
+        while (time.perf_counter() - failover_start) < downtime_s:
+            if not write_tested:
+                write_status = _single_write_test(primary_dsn)
+                write_tested = True
 
             t0 = time.perf_counter()
             try:
-                fut = pool.submit(_single_query, primary_dsn, replica_dsn)
-                node = fut.result(timeout=3.0)
+                fut = pool.submit(_single_read, primary_dsn, replica_dsn)
+                fut.result(timeout=3.0)
                 latencies.append((time.perf_counter() - t0) * 1000.0)
                 successes += 1
-                print(f"[{i+1}/{total_requests}] OK ({node})", flush=True)
-                if failover_start is not None and failover_time_s == 0.0:
+                if failover_time_s == 0.0:
                     failover_time_s = round(time.perf_counter() - failover_start, 3)
             except (Exception, FuturesTimeout):
                 errors += 1
-                print(f"[{i+1}/{total_requests}] TIMEOUT/ERR", flush=True)
+            time.sleep(0.5)
 
-            time.sleep(0.2)
+        print(">>> [PostgreSQL] Menyalakan kembali pg-primary...", flush=True)
+        subprocess.run(["docker", "compose", "start", "pg-primary"], check=False)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
     total_s = time.perf_counter() - t_all_start
-    print(">>> Menyalakan kembali pg-primary...")
-    subprocess.run(["docker", "compose", "start", "pg-primary"], check=False)
-
+    total_req = successes + errors
     row = {
-        "kode": f"E8.{suffix}",
-        "skenario": "High Availability & Failover",
+        "database": "postgresql",
         "skala": scale_label,
-        "read_throughput": round(successes / total_s, 2),
-        "latency_avg_ms": round(float(np.mean(latencies)), 3) if latencies else 0.0,
+        "downtime_s": downtime_s,
+        "read_throughput": round(successes / total_s, 2) if total_s > 0 else 0.0,
+        "latency_p50_ms": round(float(np.percentile(latencies, 50)), 3) if latencies else 0.0,
         "latency_p95_ms": round(float(np.percentile(latencies, 95)), 3) if latencies else 0.0,
-        "correctness": successes,
+        "latency_p99_ms": round(float(np.percentile(latencies, 99)), 3) if latencies else 0.0,
         "failover_time_s": failover_time_s,
-        "error_rate_pct": round((errors / total_requests) * 100.0, 2),
+        "error_rate_pct": round((errors / total_req) * 100.0, 2) if total_req > 0 else 0.0,
+        "write_during_downtime": write_status,
     }
 
-    fieldnames = [
-        "kode", "skenario", "skala", "total_waktu_s", "write_throughput_rec_s",
-        "read_throughput", "latency_avg_ms", "latency_p95_ms", "correctness",
-        "disk", "ram", "cpu", "disk_io", "failover_time_s", "error_rate_pct",
-    ]
     write_header = not OUT_CSV.exists()
     with open(OUT_CSV, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=list(row.keys()))
         if write_header:
             writer.writeheader()
         writer.writerow(row)
-
-    print(f"\nHasil E8 ({scale_label}) tersimpan ke {OUT_CSV}:")
     print(row)
+    return row
 
 
 if __name__ == "__main__":
-    run_ha_test()
+    for dt in (10, 20, 30):
+        run_ha_downtime(downtime_s=dt)
+        time.sleep(5)

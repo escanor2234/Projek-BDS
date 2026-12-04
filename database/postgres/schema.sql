@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS occurrences (
     state_province    TEXT NOT NULL DEFAULT 'UNKNOWN',
     basis_of_record   TEXT NOT NULL,
     occurrence_status TEXT NOT NULL,
+    extra_attributes  JSONB DEFAULT '{}'::jsonb,
     geom              GEOMETRY(Point, 4326) GENERATED ALWAYS AS (
                           ST_SetSRID(ST_MakePoint(decimal_longitude, decimal_latitude), 4326)
                       ) STORED,

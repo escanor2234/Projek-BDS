@@ -62,7 +62,9 @@ def bench_query(cur, sql: str, params_list: list) -> dict:
     return {
         "read_throughput": round(len(params_list) / total_s, 2),
         "latency_avg_ms": round(float(np.mean(latencies)), 3),
+        "latency_p50_ms": round(float(np.percentile(latencies, 50)), 3),
         "latency_p95_ms": round(float(np.percentile(latencies, 95)), 3),
+        "latency_p99_ms": round(float(np.percentile(latencies, 99)), 3),
         "correctness": last_count,
     }
 
@@ -153,8 +155,8 @@ def main(scale_label: str = "900K", suffix: str = "3") -> None:
 
     fieldnames = [
         "kode", "skenario", "skala", "read_throughput",
-        "latency_avg_ms", "latency_p95_ms", "correctness",
-        "disk", "ram", "cpu", "disk_io",
+        "latency_avg_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms",
+        "correctness", "disk", "ram", "cpu", "disk_io",
     ]
     write_header = not OUT_CSV.exists()
     with open(OUT_CSV, "a", newline="", encoding="utf-8") as f:
