@@ -4,7 +4,6 @@ Outputs metrics matching the project's experiment matrix to:
 benchmark/results/postgres_metrics.csv
 """
 
-import csv
 import os
 import random
 import subprocess
@@ -15,6 +14,11 @@ import numpy as np
 import psycopg
 from dotenv import load_dotenv
 
+try:  # run as module (python -m benchmark.run_postgres)
+    from .csv_io import append_rows, new_run_id
+except ImportError:  # run as script (python benchmark/run_postgres.py)
+    from csv_io import append_rows, new_run_id
+
 load_dotenv()
 
 OUT_CSV = Path("benchmark/results/postgres_metrics.csv")
@@ -22,7 +26,7 @@ OUT_CSV = Path("benchmark/results/postgres_metrics.csv")
 
 def get_dsn() -> str:
     host = os.getenv("POSTGRES_HOST", "127.0.0.1")
-    port = os.getenv("BIOTRACK_POSTGRES_PRIMARY_PORT", os.getenv("POSTGRES_PORT", "15432"))
+    port = os.getenv("BIOTRACK_POSTGRES_PRIMARY_PORT", "15432")
     user = os.getenv("POSTGRES_USER", "biotrack")
     password = os.getenv("POSTGRES_PASSWORD", "biotrack_pass")
     db = os.getenv("POSTGRES_DB", "biotrack")
@@ -72,6 +76,7 @@ def bench_query(cur, sql: str, params_list: list) -> dict:
 def main(scale_label: str = "900K", suffix: str = "3") -> None:
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     results = []
+    run_id = new_run_id("pg")
 
     with psycopg.connect(get_dsn()) as conn:
         with conn.cursor() as cur:
@@ -153,18 +158,10 @@ def main(scale_label: str = "900K", suffix: str = "3") -> None:
                 "disk_io": stats["disk_io"],
             })
 
-    fieldnames = [
-        "kode", "skenario", "skala", "read_throughput",
-        "latency_avg_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms",
-        "correctness", "disk", "ram", "cpu", "disk_io",
-    ]
-    write_header = not OUT_CSV.exists()
-    with open(OUT_CSV, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        if write_header:
-            writer.writeheader()
-        for row in results:
-            writer.writerow(row)
+    for row in results:
+        row["run_id"] = run_id
+
+    append_rows(OUT_CSV, results)
 
     print(f"\nHasil benchmark PostgreSQL ({scale_label}) tersimpan ke {OUT_CSV}:")
     for r in results:

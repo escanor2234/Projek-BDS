@@ -1,0 +1,5 @@
+# Shell scripts must keep LF so they run inside Linux containers
+*.sh text eol=lf
+
+# PowerShell scripts keep CRLF on Windows
+*.ps1 text eol=crlf

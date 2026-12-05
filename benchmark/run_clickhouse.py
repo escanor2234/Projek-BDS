@@ -19,6 +19,11 @@ import clickhouse_connect
 import numpy as np
 from dotenv import load_dotenv
 
+try:
+    from .csv_io import new_run_id
+except ImportError:
+    from csv_io import new_run_id
+
 # Allow importing load_batch from etl/
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from etl.load_clickhouse import load_batch  # noqa: E402
@@ -221,6 +226,7 @@ def main() -> None:
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     client = get_client()
     all_rows = []
+    run_id = new_run_id("ch")
 
     # ==========================================================
     # ROUND 1: Incremental Append (300K -> 600K -> 900K)
@@ -292,10 +298,13 @@ def main() -> None:
             "disk_io": stats["disk_io"],
         })
 
+    for row in all_rows:
+        row["run_id"] = run_id
+
     fieldnames = [
-        "kode", "skenario", "skala", "total_waktu_s", "write_throughput_rec_s",
-        "read_throughput_req_s", "latency_avg_ms", "latency_p95_ms",
-        "correctness_rows", "disk_mb", "uncompressed_mb", "ram", "cpu", "disk_io",
+        "run_id", "kode", "skenario", "skala", "total_waktu_s", "write_throughput_rec_s",
+        "read_throughput_req_s", "latency_avg_ms", "latency_p50_ms", "latency_p95_ms",
+        "latency_p99_ms", "correctness_rows", "disk_mb", "uncompressed_mb", "ram", "cpu", "disk_io",
     ]
     with open(OUT_CSV, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

@@ -1,23 +1,23 @@
-kode,skenario,skala,total_waktu_s,write_throughput_rec_s,read_throughput,latency_avg_ms,latency_p95_ms,correctness,sync_lag_p50,sync_lag_p95,mismatch,retry,disk,ram,cpu,disk_io,failover_time_s,error_rate_pct
-E1.1,Bulk Load & Append,300K,83.58,3589,,,,300000,,,,,110 MB,301.6MiB,21.49%,,,
-E1.2,Bulk Load & Append,600K,212.05,2830,,,,600000,,,,,196 MB,353.4MiB,0.53%,,,
-E1.3,Bulk Load & Append,900K,251.34,3581,,,,900000,,,,,277 MB,417.8MiB,0.01%,,,
-E2.1,Point Lookup,300K,,,443.79,2.25,3.133,1,,,,,,,,,,
-E2.2,Point Lookup,600K,,,412.97,2.419,3.46,1,,,,,,,,,,
-E2.3,Point Lookup,900K,,,71.12,14.057,31.718,1,,,,,,,,,,
-E3.1,Filter Taksonomi & Waktu,300K,,,88.62,11.279,14.518,1000,,,,,,,,,,
-E3.2,Filter Taksonomi & Waktu,600K,,,73.68,13.566,19.983,1000,,,,,,,,,,
-E3.3,Filter Taksonomi & Waktu,900K,,,18.07,55.317,86.002,1000,,,,,,,,,,
-E4.1,Agregasi Analitik,300K,,,6.93,144.382,205.955,82,,,,,,,,,,
-E4.2,Agregasi Analitik,600K,,,1.0,999.928,1261.654,92,,,,,,,,,,
-E4.3,Agregasi Analitik,900K,,,1.08,929.967,1437.105,98,,,,,,,,,,
-E5.1,Spatial Filter,300K,,,0.27,3765.259,6486.264,1000,,,,,,,,,,
-E5.2,Spatial Filter,600K,,,0.21,4755.531,7457.158,1000,,,,,,,,,,
-E5.3,Spatial Filter,900K,,,0.36,2798.835,4749.831,1000,,,,,,,,,,
-E6.1,Incremental Sync,1K Event,,,,,,,,,,,,,,,,
-E7.1,Resource Usage,300K,,,,,,,,,,,110 MB,301.6MiB,21.49%,282MB / 5.01GB,,
-E7.2,Resource Usage,600K,,,,,,,,,,,196 MB,353.4MiB,0.53%,302MB / 5.43GB,,
-E7.3,Resource Usage,900K,,,,,,,,,,,277 MB,417.8MiB,0.01%,282MB / 4.77GB,,
-E8.1,High Availability & Failover,300K,,,0.58,1449.158,2200.473,25,,,,,,,,,3.797,0.0
-E8.2,High Availability & Failover,600K,,,0.56,1476.601,2195.796,25,,,,,,,,,4.899,0.0
-E8.3,High Availability & Failover,900K,,,0.58,1463.954,2208.377,25,,,,,,,,,3.753,0.0
+kode,skenario,skala,total_waktu_s,write_throughput_rec_s,read_throughput,latency_avg_ms,latency_p95_ms,correctness,sync_lag_p50,sync_lag_p95,mismatch,retry,disk,ram,cpu,disk_io,failover_time_s,error_rate_pct,run_id
+E1.1,Bulk Load & Append,300K,83.58,3589,,,,300000,,,,,110 MB,301.6MiB,21.49%,,,,legacy
+E1.2,Bulk Load & Append,600K,212.05,2830,,,,600000,,,,,196 MB,353.4MiB,0.53%,,,,legacy
+E1.3,Bulk Load & Append,900K,251.34,3581,,,,900000,,,,,277 MB,417.8MiB,0.01%,,,,legacy
+E2.1,Point Lookup,300K,,,443.79,2.25,3.133,1,,,,,,,,,,,legacy
+E2.2,Point Lookup,600K,,,412.97,2.419,3.46,1,,,,,,,,,,,legacy
+E2.3,Point Lookup,900K,,,71.12,14.057,31.718,1,,,,,,,,,,,legacy
+E3.1,Filter Taksonomi & Waktu,300K,,,88.62,11.279,14.518,1000,,,,,,,,,,,legacy
+E3.2,Filter Taksonomi & Waktu,600K,,,73.68,13.566,19.983,1000,,,,,,,,,,,legacy
+E3.3,Filter Taksonomi & Waktu,900K,,,18.07,55.317,86.002,1000,,,,,,,,,,,legacy
+E4.1,Agregasi Analitik,300K,,,6.93,144.382,205.955,82,,,,,,,,,,,legacy
+E4.2,Agregasi Analitik,600K,,,1.0,999.928,1261.654,92,,,,,,,,,,,legacy
+E4.3,Agregasi Analitik,900K,,,1.08,929.967,1437.105,98,,,,,,,,,,,legacy
+E5.1,Spatial Filter,300K,,,0.27,3765.259,6486.264,1000,,,,,,,,,,,legacy
+E5.2,Spatial Filter,600K,,,0.21,4755.531,7457.158,1000,,,,,,,,,,,legacy
+E5.3,Spatial Filter,900K,,,0.36,2798.835,4749.831,1000,,,,,,,,,,,legacy
+E6.1,Incremental Sync,1K Event,,,,,,,,,,,,,,,,,legacy
+E7.1,Resource Usage,300K,,,,,,,,,,,110 MB,301.6MiB,21.49%,282MB / 5.01GB,,,legacy
+E7.2,Resource Usage,600K,,,,,,,,,,,196 MB,353.4MiB,0.53%,302MB / 5.43GB,,,legacy
+E7.3,Resource Usage,900K,,,,,,,,,,,277 MB,417.8MiB,0.01%,282MB / 4.77GB,,,legacy
+E8.1,High Availability & Failover,300K,,,0.58,1449.158,2200.473,25,,,,,,,,,3.797,0.0,legacy
+E8.2,High Availability & Failover,600K,,,0.56,1476.601,2195.796,25,,,,,,,,,4.899,0.0,legacy
+E8.3,High Availability & Failover,900K,,,0.58,1463.954,2208.377,25,,,,,,,,,3.753,0.0,legacy

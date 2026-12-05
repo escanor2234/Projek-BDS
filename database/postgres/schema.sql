@@ -65,7 +65,19 @@ CREATE INDEX IF NOT EXISTS idx_occ_event_date ON occurrences (event_date);
 CREATE INDEX IF NOT EXISTS idx_occ_province   ON occurrences (state_province);
 CREATE INDEX IF NOT EXISTS idx_occ_geom_gist  ON occurrences USING GIST (geom);
 
--- 4. Transactional Outbox & Synchronization Audit Tables (for E6)
+-- 4. Raw / Bronze Layer: verbatim GBIF row + lineage (for reconstruction test)
+CREATE TABLE IF NOT EXISTS occurrence_raw (
+    gbif_id      BIGINT PRIMARY KEY,
+    payload      JSONB NOT NULL,
+    source_file  TEXT NOT NULL,
+    source_row   INTEGER,
+    ingested_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload_hash TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_raw_source_file ON occurrence_raw (source_file);
+
+-- 5. Transactional Outbox & Synchronization Audit Tables (for E6)
 CREATE TABLE IF NOT EXISTS sync_outbox (
     event_id   BIGSERIAL PRIMARY KEY,
     gbif_id    BIGINT NOT NULL,

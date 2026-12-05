@@ -112,6 +112,7 @@ services:
     ports:
       - "127.0.0.1:${BIOTRACK_HAPROXY_RW_PORT:-15000}:5000"
       - "127.0.0.1:${BIOTRACK_HAPROXY_RO_PORT:-15001}:5001"
+      - "127.0.0.1:${BIOTRACK_HAPROXY_READANY_PORT:-15002}:5002"
       - "127.0.0.1:${BIOTRACK_HAPROXY_STATS_PORT:-18404}:8404"
     volumes:
       - ./docker/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro

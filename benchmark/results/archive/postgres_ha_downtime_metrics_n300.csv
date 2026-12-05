@@ -1,0 +1,61 @@
+run_id,scenario,downtime_s,listener,phase,n,success,error,timeout,p50_ms,p95_ms,p99_ms,backend_primary,backend_replica,failover_s,write_status,write_latency_ms,verified_primary,verified_replica,recovery_wait_s,replication_wait_s,note
+pg_ha_20261205_153443,primary_down,10,rw,baseline,300,300,0,0,30.225,52.743,91.734,300,0,,,,,,,,
+pg_ha_20261205_153443,primary_down,10,ro,baseline,300,300,0,0,32.295,50.529,83.041,0,300,,,,,,,,
+pg_ha_20261205_153443,primary_down,10,any,baseline,300,300,0,0,30.517,47.917,69.861,150,150,,,,,,,,
+pg_ha_20261205_153443,primary_down,10,rw,during,208,0,208,2,,,,0,0,,FAILED_AS_EXPECTED,,,,,,ConnectionTimeout: connection timeout expired
+pg_ha_20261205_153443,primary_down,10,ro,during,260,260,0,0,32.946,65.822,107.381,0,260,0.032,,,,,,,
+pg_ha_20261205_153443,primary_down,10,any,during,165,163,2,2,31.354,63.412,81.714,0,163,2.095,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153443,primary_down,10,rw,recovery,300,300,0,0,28.414,46.995,96.741,300,0,,,,,,0.552,3.24,
+pg_ha_20261205_153443,primary_down,10,ro,recovery,300,300,0,0,26.076,46.14,69.733,0,300,,,,,,0.552,3.24,
+pg_ha_20261205_153443,primary_down,10,any,recovery,300,300,0,0,25.986,47.179,73.207,150,150,,,,,,0.552,3.24,
+pg_ha_20261205_153443,primary_down,10,rw,recovery_write,1,1,0,0,63.607,63.607,63.607,1,0,,SUCCESS,63.607,True,True,0.552,3.24,replica_visible_after=0.043s
+pg_ha_20261205_153443,primary_down,20,rw,baseline,300,300,0,0,25.758,47.127,100.207,300,0,,,,,,,,
+pg_ha_20261205_153443,primary_down,20,ro,baseline,300,300,0,0,25.335,47.626,65.732,0,300,,,,,,,,
+pg_ha_20261205_153443,primary_down,20,any,baseline,300,300,0,0,27.469,48.665,72.451,150,150,,,,,,,,
+pg_ha_20261205_153443,primary_down,20,rw,during,588,0,588,2,,,,0,0,,FAILED_AS_EXPECTED,,,,,,ConnectionTimeout: connection timeout expired
+pg_ha_20261205_153443,primary_down,20,ro,during,657,657,0,0,25.696,46.238,79.562,0,657,0.029,,,,,,,
+pg_ha_20261205_153443,primary_down,20,any,during,541,539,2,2,25.039,46.044,86.607,0,539,0.033,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153443,primary_down,20,rw,recovery,300,300,0,0,26.375,49.755,69.117,300,0,,,,,,0.529,3.748,
+pg_ha_20261205_153443,primary_down,20,ro,recovery,300,300,0,0,29.989,47.526,83.881,0,300,,,,,,0.529,3.748,
+pg_ha_20261205_153443,primary_down,20,any,recovery,300,300,0,0,29.487,47.186,76.34,150,150,,,,,,0.529,3.748,
+pg_ha_20261205_153443,primary_down,20,rw,recovery_write,1,1,0,0,62.835,62.835,62.835,1,0,,SUCCESS,62.835,True,True,0.529,3.748,replica_visible_after=0.032s
+pg_ha_20261205_153443,primary_down,30,rw,baseline,300,300,0,0,28.687,51.737,78.479,300,0,,,,,,,,
+pg_ha_20261205_153443,primary_down,30,ro,baseline,300,300,0,0,27.727,48.335,95.605,0,300,,,,,,,,
+pg_ha_20261205_153443,primary_down,30,any,baseline,300,300,0,0,28.533,55.299,81.468,150,150,,,,,,,,
+pg_ha_20261205_153443,primary_down,30,rw,during,939,0,939,2,,,,0,0,,FAILED_AS_EXPECTED,,,,,,ConnectionTimeout: connection timeout expired
+pg_ha_20261205_153443,primary_down,30,ro,during,973,973,0,0,25.667,47.156,114.533,0,973,0.029,,,,,,,
+pg_ha_20261205_153443,primary_down,30,any,during,918,917,1,1,25.139,47.4,104.298,0,917,0.049,,,,,,,ConnectionTimeout=1
+pg_ha_20261205_153443,primary_down,30,rw,recovery,300,300,0,0,26.097,47.534,84.928,300,0,,,,,,0.528,3.828,
+pg_ha_20261205_153443,primary_down,30,ro,recovery,300,300,0,0,26.163,50.501,84.868,0,300,,,,,,0.528,3.828,
+pg_ha_20261205_153443,primary_down,30,any,recovery,300,300,0,0,26.521,48.501,76.558,150,150,,,,,,0.528,3.828,
+pg_ha_20261205_153443,primary_down,30,rw,recovery_write,1,1,0,0,44.487,44.487,44.487,1,0,,SUCCESS,44.487,True,True,0.528,3.828,replica_visible_after=0.035s
+pg_ha_20261205_153937,replica_down,10,rw,baseline,300,300,0,0,25.277,43.228,48.542,300,0,,,,,,,,
+pg_ha_20261205_153937,replica_down,10,ro,baseline,300,300,0,0,26.888,48.836,80.818,0,300,,,,,,,,
+pg_ha_20261205_153937,replica_down,10,any,baseline,300,300,0,0,24.853,48.291,59.686,150,150,,,,,,,,
+pg_ha_20261205_153937,replica_down,10,rw,during,316,316,0,0,26.032,47.344,75.007,316,0,0.028,SUCCESS,,,,,,probe inserted while primary up
+pg_ha_20261205_153937,replica_down,10,ro,during,200,198,2,2,24.722,46.964,63.891,198,0,4.092,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153937,replica_down,10,any,during,198,196,2,2,24.854,47.293,69.245,196,0,2.126,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153937,replica_down,10,rw,recovery,300,300,0,0,24.953,46.527,53.502,300,0,,,,,,0.537,0.021,
+pg_ha_20261205_153937,replica_down,10,ro,recovery,300,300,0,0,23.793,47.318,54.202,0,300,,,,,,0.537,0.021,
+pg_ha_20261205_153937,replica_down,10,any,recovery,300,300,0,0,25.132,49.687,75.878,150,150,,,,,,0.537,0.021,
+pg_ha_20261205_153937,replica_down,10,rw,recovery_write,1,1,0,0,59.121,59.121,59.121,1,0,,SUCCESS,59.121,True,True,0.537,0.021,replica_visible_after=0.023s
+pg_ha_20261205_153937,replica_down,20,rw,baseline,300,300,0,0,26.861,49.148,68.058,300,0,,,,,,,,
+pg_ha_20261205_153937,replica_down,20,ro,baseline,300,300,0,0,28.508,47.603,69.02,0,300,,,,,,,,
+pg_ha_20261205_153937,replica_down,20,any,baseline,300,300,0,0,27.88,50.598,87.457,150,150,,,,,,,,
+pg_ha_20261205_153937,replica_down,20,rw,during,618,618,0,0,27.301,52.023,89.026,618,0,0.056,SUCCESS,,,,,,probe inserted while primary up
+pg_ha_20261205_153937,replica_down,20,ro,during,594,593,1,1,26.249,46.972,73.404,593,0,2.075,,,,,,,ConnectionTimeout=1
+pg_ha_20261205_153937,replica_down,20,any,during,522,520,2,2,26.356,48.88,71.843,520,0,0.053,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153937,replica_down,20,rw,recovery,300,300,0,0,29.676,60.325,95.333,300,0,,,,,,0.53,0.026,
+pg_ha_20261205_153937,replica_down,20,ro,recovery,300,300,0,0,30.071,55.297,104.385,0,300,,,,,,0.53,0.026,
+pg_ha_20261205_153937,replica_down,20,any,recovery,300,300,0,0,31.922,56.731,98.595,150,150,,,,,,0.53,0.026,
+pg_ha_20261205_153937,replica_down,20,rw,recovery_write,1,1,0,0,46.828,46.828,46.828,1,0,,SUCCESS,46.828,True,True,0.53,0.026,replica_visible_after=0.027s
+pg_ha_20261205_153937,replica_down,30,rw,baseline,300,300,0,0,26.162,44.12,79.117,300,0,,,,,,,,
+pg_ha_20261205_153937,replica_down,30,ro,baseline,300,300,0,0,26.518,43.953,69.755,0,300,,,,,,,,
+pg_ha_20261205_153937,replica_down,30,any,baseline,300,300,0,0,28.653,47.198,77.226,150,150,,,,,,,,
+pg_ha_20261205_153937,replica_down,30,rw,during,912,912,0,0,27.758,50.66,71.723,912,0,0.032,SUCCESS,,,,,,probe inserted while primary up
+pg_ha_20261205_153937,replica_down,30,ro,during,810,808,2,2,27.454,49.502,71.374,808,0,4.096,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153937,replica_down,30,any,during,805,803,2,2,27.226,50.803,85.523,803,0,0.035,,,,,,,ConnectionTimeout=2
+pg_ha_20261205_153937,replica_down,30,rw,recovery,300,300,0,0,27.381,51.785,91.401,300,0,,,,,,0.532,0.031,
+pg_ha_20261205_153937,replica_down,30,ro,recovery,300,300,0,0,26.424,48.78,63.536,0,300,,,,,,0.532,0.031,
+pg_ha_20261205_153937,replica_down,30,any,recovery,300,300,0,0,26.078,47.524,66.22,150,150,,,,,,0.532,0.031,
+pg_ha_20261205_153937,replica_down,30,rw,recovery_write,1,1,0,0,48.527,48.527,48.527,1,0,,SUCCESS,48.527,True,True,0.532,0.031,replica_visible_after=0.02s

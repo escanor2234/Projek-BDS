@@ -1,4 +1,4 @@
-database,experiment,scale,mode,rows_loaded,total_time_sec,throughput_rec_per_sec,primary_avg_cpu_pct,primary_peak_ram_mb,cluster_total_avg_cpu_pct,cluster_total_peak_ram_mb
-MongoDB,E1,300000,Initial Bulk Load,300000,159.978,1875.26,263.58,504.3,762.77,1467.6
-MongoDB,E1,600000,Incremental Append,300000,171.006,1754.33,339.53,609.1,941.42,1703.5
-MongoDB,E1,900000,Incremental Append,300000,187.51,1599.91,328.32,576.5,941.99,1681.0
+database,experiment,scale,mode,rows_loaded,total_time_sec,throughput_rec_per_sec,primary_avg_cpu_pct,primary_peak_ram_mb,cluster_total_avg_cpu_pct,cluster_total_peak_ram_mb,run_id
+MongoDB,E1,300000,Initial Bulk Load,300000,159.978,1875.26,263.58,504.3,762.77,1467.6,legacy
+MongoDB,E1,600000,Incremental Append,300000,171.006,1754.33,339.53,609.1,941.42,1703.5,legacy
+MongoDB,E1,900000,Incremental Append,300000,187.51,1599.91,328.32,576.5,941.99,1681.0,legacy

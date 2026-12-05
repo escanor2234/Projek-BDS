@@ -1,0 +1,30 @@
+kode,skenario,skala,total_waktu_s,write_throughput_rec_s,read_throughput_req_s,latency_avg_ms,latency_p95_ms,correctness_rows,disk_mb,uncompressed_mb,ram,cpu,disk_io
+E1.1,E1 (Initial Bulk Load),300K,16.024,18721.92,,,,300000,8.14,25.86,548.7MiB,21.50%,381kB / 54.5MB
+E2.1,Point Lookup,300K,,,80.79,12.296,14.678,1,,,,,
+E3.1,Filter Taksonomi (Animalia_Passer_2023_2025),300K,,,49.53,16.608,30.244,2946,,,,,
+E3.1,Filter Taksonomi (Animalia_Spilopelia_2020_2025),300K,,,46.18,20.608,36.509,3289,,,,,
+E3.1,Filter Taksonomi (Plantae_2023_2025),300K,,,62.84,14.823,20.128,3298,,,,,
+E4.1,Agregasi Analitik (obs_per_year),300K,,,117.48,8.424,9.646,11,,,,,
+E4.1,Agregasi Analitik (obs_per_taxonomy_top20),300K,,,50.56,19.7,26.568,20,,,,,
+E4.1,Agregasi Analitik (obs_per_province),300K,,,17.89,55.817,209.694,85,,,,,
+E7.1,Resource Usage,300K,,,,,,300000,8.14,25.86,587MiB,19.12%,381kB / 81.3MB
+E1.2,E1 (Incremental Append),600K,7.276,41231.45,,,,600000,15.69,51.2,570.3MiB,8.40%,905kB / 81.3MB
+E2.2,Point Lookup,600K,,,15.6,64.008,88.784,1,,,,,
+E3.2,Filter Taksonomi (Animalia_Passer_2023_2025),600K,,,49.7,16.1,17.53,5916,,,,,
+E3.2,Filter Taksonomi (Animalia_Spilopelia_2020_2025),600K,,,42.36,21.398,26.666,6655,,,,,
+E3.2,Filter Taksonomi (Plantae_2023_2025),600K,,,55.85,16.112,17.724,6513,,,,,
+E4.2,Agregasi Analitik (obs_per_year),600K,,,125.14,7.915,9.078,11,,,,,
+E4.2,Agregasi Analitik (obs_per_taxonomy_top20),600K,,,35.3,28.262,38.525,20,,,,,
+E4.2,Agregasi Analitik (obs_per_province),600K,,,67.84,14.662,16.247,93,,,,,
+E7.2,Resource Usage,600K,,,,,,600000,15.69,51.2,616.9MiB,9.93%,905kB / 82.4MB
+E1.3,E1 (Incremental Append),900K,7.71,38910.51,,,,900000,23.44,76.78,623.8MiB,8.57%,1.15MB / 96.5MB
+E2.3,Point Lookup,900K,,,9.53,104.847,156.972,1,,,,,
+E3.3,Filter Taksonomi (Animalia_Passer_2023_2025),900K,,,48.24,18.546,20.611,8673,,,,,
+E3.3,Filter Taksonomi (Animalia_Spilopelia_2020_2025),900K,,,38.14,23.644,26.389,9961,,,,,
+E3.3,Filter Taksonomi (Plantae_2023_2025),900K,,,41.86,20.324,24.032,10077,,,,,
+E4.3,Agregasi Analitik (obs_per_year),900K,,,128.1,7.729,9.171,11,,,,,
+E4.3,Agregasi Analitik (obs_per_taxonomy_top20),900K,,,29.82,33.448,35.662,20,,,,,
+E4.3,Agregasi Analitik (obs_per_province),900K,,,55.79,17.841,19.679,105,,,,,
+E7.3,Resource Usage,900K,,,,,,900000,23.44,76.78,674.1MiB,8.97%,1.15MB / 139MB
+E1.2_clean,E1 (Initial Bulk Load from 0),600K,13.995,42872.45,,,,600000,15.69,51.2,643.3MiB,9.30%,1.26MB / 140MB
+E1.3_clean,E1 (Initial Bulk Load from 0),900K,21.989,40929.56,,,,900000,22.98,76.76,704.6MiB,21.00%,1.26MB / 150MB

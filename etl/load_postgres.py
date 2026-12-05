@@ -4,9 +4,12 @@ Matches database/postgres/schema.sql:
 - `taxa` (taxon_key PK)
 - `datasets` (dataset_key PK)
 - `occurrences` (PARTITIONED BY RANGE (event_year), geom is GENERATED ALWAYS)
+- `occurrence_raw` (verbatim GBIF payload + lineage for reconstruction)
 """
 
 import io
+import json
+import hashlib
 import os
 import sys
 import time
@@ -22,7 +25,7 @@ load_dotenv()
 
 def get_dsn() -> str:
     host = os.getenv("POSTGRES_HOST", "127.0.0.1")
-    port = os.getenv("BIOTRACK_POSTGRES_PRIMARY_PORT", os.getenv("POSTGRES_PORT", "15432"))
+    port = os.getenv("BIOTRACK_POSTGRES_PRIMARY_PORT", "15432")
     user = os.getenv("POSTGRES_USER", "biotrack")
     password = os.getenv("POSTGRES_PASSWORD", "biotrack_pass")
     db = os.getenv("POSTGRES_DB", "biotrack")
@@ -119,6 +122,63 @@ def load_batch(parquet_path: Path) -> None:
             """
             with cur.copy(copy_sql) as copy:
                 copy.write(buf.read())
+
+            # 4. Raw / bronze layer: verbatim GBIF row + lineage.
+            #    Streamed through a temp table so RAM stays flat for 300K rows.
+            cur.execute(
+                """
+                CREATE TEMP TABLE IF NOT EXISTS occurrence_raw_stage (
+                    gbif_id     BIGINT,
+                    payload     JSONB,
+                    source_file TEXT,
+                    source_row  INTEGER,
+                    payload_hash TEXT
+                ) ON COMMIT DROP
+                """
+            )
+
+            copy_raw_sql = """
+                COPY occurrence_raw_stage (
+                    gbif_id, payload, source_file, source_row, payload_hash
+                ) FROM STDIN WITH (FORMAT text, NULL '')
+            """
+
+            def _payload(row: dict) -> str:
+                clean = {
+                    k: (v.isoformat() if isinstance(v, date) else v)
+                    for k, v in row.items()
+                }
+                body = json.dumps(
+                    clean, ensure_ascii=False, default=str,
+                    sort_keys=True, separators=(",", ":"),
+                )
+                # COPY text format: escape backslashes so JSON escapes survive intact
+                return body.replace("\\", "\\\\")
+
+            chunk = []
+            with cur.copy(copy_raw_sql) as copy_raw:
+                for row_idx, r in enumerate(df.iter_rows(named=True)):
+                    body = _payload(r)
+                    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+                    chunk.append(
+                        f"{int(r['gbif_id'])}\t{body}\t{parquet_path.name}\t{row_idx}\t{digest}\n"
+                    )
+                    if len(chunk) >= 10_000:
+                        copy_raw.write("".join(chunk))
+                        chunk.clear()
+                if chunk:
+                    copy_raw.write("".join(chunk))
+
+            cur.execute(
+                """
+                INSERT INTO occurrence_raw (
+                    gbif_id, payload, source_file, source_row, payload_hash
+                )
+                SELECT gbif_id, payload, source_file, source_row, payload_hash
+                FROM occurrence_raw_stage
+                ON CONFLICT (gbif_id) DO NOTHING
+                """
+            )
         conn.commit()
 
     elapsed = time.perf_counter() - t0

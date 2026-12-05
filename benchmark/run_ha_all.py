@@ -4,7 +4,6 @@ Tests read queries (p50, p95, p99) + 1x INSERT during downtime
 for 10s, 20s, and 30s node-stop scenarios.
 """
 
-import csv
 import os
 import subprocess
 import time
@@ -14,6 +13,11 @@ import clickhouse_connect
 import numpy as np
 from dotenv import load_dotenv
 from pymongo import MongoClient
+
+try:
+    from .csv_io import append_rows, new_run_id
+except ImportError:
+    from csv_io import append_rows, new_run_id
 
 load_dotenv()
 
@@ -126,6 +130,7 @@ def run_downtime_suite(db_name: str, service_name: str, read_fn, write_fn, downt
     total_s = time.perf_counter() - t_all
     total_req = successes + errors
     row = {
+        "run_id": new_run_id(f"{db_name}_ha_{downtime_s}s"),
         "database": db_name,
         "downtime_s": downtime_s,
         "read_throughput": round(successes / total_s, 2) if total_s > 0 else 0.0,
@@ -137,12 +142,7 @@ def run_downtime_suite(db_name: str, service_name: str, read_fn, write_fn, downt
         "write_during_downtime": write_status,
     }
 
-    write_header = not OUT_CSV.exists()
-    with open(OUT_CSV, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(row.keys()))
-        if write_header:
-            writer.writeheader()
-        writer.writerow(row)
+    append_rows(OUT_CSV, row)
     print(row)
     return row
 

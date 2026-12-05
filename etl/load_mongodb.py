@@ -14,7 +14,7 @@ load_dotenv()
 
 def get_client() -> MongoClient:
     host = os.getenv("MONGO_HOST", "127.0.0.1")
-    port = os.getenv("BIOTRACK_MONGO_PORT", os.getenv("MONGO_PORT", "27017"))
+    port = os.getenv("BIOTRACK_MONGO_PORT", "37017")
     user = os.getenv("MONGO_INITDB_ROOT_USERNAME", "biotrack")
     password = os.getenv("MONGO_INITDB_ROOT_PASSWORD", "biotrack_pass")
     return MongoClient(f"mongodb://{user}:{password}@{host}:{port}/?authSource=admin")
