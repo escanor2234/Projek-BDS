@@ -1,0 +1,2 @@
+kode,skenario,skala,total_waktu_s,write_throughput_evt_s,correctness,sync_lag_p50_ms,sync_lag_p95_ms,sync_lag_p99_ms,mismatch,retry,error_rate_pct
+E6.1,Incremental Sync,1000 Event,48.764,20.51,1000,39258.969,45824.353,46238.876,0,0,0.0

@@ -141,12 +141,37 @@ export default function App() {
     color: "#16261b",
   };
 
+  const e3Chart = useMemo(() => {
+    if (!bench?.e3_filter_taxonomy) return [];
+    const scales = ["300K", "600K", "900K"];
+    return scales.map((sc) => {
+      const pg = bench.e3_filter_taxonomy.find((r) => r.database === "PostgreSQL" && r.scale === sc);
+      const mg = bench.e3_filter_taxonomy.find((r) => r.database === "MongoDB" && r.scale === sc);
+      const ch = bench.e3_filter_taxonomy.find((r) => r.database === "ClickHouse" && r.scale === sc);
+      return {
+        scale: sc,
+        PostgreSQL: pg?.avg_ms ?? 0,
+        MongoDB: mg?.avg_ms ?? 0,
+        ClickHouse: ch?.avg_ms ?? 0,
+      };
+    });
+  }, [bench]);
+
+  const e6Chart = useMemo(() => {
+    if (!bench?.e6_sync?.length) return [];
+    const r = bench.e6_sync[bench.e6_sync.length - 1];
+    return [
+      { scale: "P50 Lag", "Sync Lag": r.p50_ms },
+      { scale: "P95 Lag", "Sync Lag": r.p95_ms },
+      { scale: "P99 Lag", "Sync Lag": r.p99_ms },
+    ];
+  }, [bench]);
+
   const focusMeta = {
     e1: { code: "E1", title: "Write Throughput", sub: "Records per second across 300K, 600K, and 900K batches", data: e1Chart, type: "bar" },
-    e4: { code: "E4", title: "Analytical Aggregation Latency", sub: "Average query duration in ms for yearly grouping", data: e4Chart, type: "bar" },
-    e2: { code: "E2", title: "Point Lookup Latency", sub: "Average response time in ms by gbif_id", data: e2Chart, type: "line" },
-    e7: { code: "E7", title: "Storage Disk Footprint", sub: "Total on-disk usage in MB including indexes and compression", data: e7DiskChart, type: "bar" },
-  }[focusMetric];
+    e3: { code: "E3", title: "Taxonomy & Year Filter Latency", sub: "Average query duration in ms for taxonomy + year filter", data: e3Chart, type: "bar" },
+    e6: { code: "E6", title: "Incremental Sync Lag (1K Events)", sub: "Outbox sync lag (P50, P95, P99 ms) from PostgreSQL to MongoDB & ClickHouse", data: e6Chart, type: "bar" },
+  }[focusMetric] || { code: "E1", title: "Write Throughput", sub: "Records per second across 300K, 600K, and 900K batches", data: e1Chart, type: "bar" };
 
   const renderNavbar = () => (
     <nav className="navbar">
@@ -430,76 +455,31 @@ export default function App() {
 
         {tab === "benchmark" && (
           <>
-            <div className="editorial-row">
+            <div className="grid-2">
               <div className="panel">
                 <div className="panel-head">
                   <div>
                     <div className="panel-title-wrap">
-                      <span className="code-pill">{focusMeta.code}</span>
-                      <h3 className="panel-title">{focusMeta.title}</h3>
+                      <span className="code-pill">E1</span>
+                      <h3 className="panel-title">Write Throughput</h3>
                     </div>
-                    <p className="panel-sub">{focusMeta.sub}</p>
-                  </div>
-                  <div className="seg-group">
-                    <button className={`seg-btn ${focusMetric === "e1" ? "active" : ""}`} onClick={() => setFocusMetric("e1")}>E1 Load</button>
-                    <button className={`seg-btn ${focusMetric === "e4" ? "active" : ""}`} onClick={() => setFocusMetric("e4")}>E4 OLAP</button>
-                    <button className={`seg-btn ${focusMetric === "e2" ? "active" : ""}`} onClick={() => setFocusMetric("e2")}>E2 Lookup</button>
-                    <button className={`seg-btn ${focusMetric === "e7" ? "active" : ""}`} onClick={() => setFocusMetric("e7")}>E7 Disk</button>
+                    <p className="panel-sub">Records per second across 300K, 600K, and 900K batches</p>
                   </div>
                 </div>
-
-                <ResponsiveContainer width="100%" height={310}>
-                  {focusMeta.type === "bar" ? (
-                    <BarChart data={focusMeta.data}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
-                      <XAxis dataKey="scale" stroke="#5c7060" />
-                      <YAxis stroke="#5c7060" />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Legend />
-                      <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  ) : (
-                    <LineChart data={focusMeta.data}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
-                      <XAxis dataKey="scale" stroke="#5c7060" />
-                      <YAxis stroke="#5c7060" />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Legend />
-                      <Line type="monotone" dataKey="PostgreSQL" stroke={DB_COLORS.PostgreSQL} strokeWidth={2.5} />
-                      <Line type="monotone" dataKey="MongoDB" stroke={DB_COLORS.MongoDB} strokeWidth={2.5} />
-                      <Line type="monotone" dataKey="ClickHouse" stroke={DB_COLORS.ClickHouse} strokeWidth={2.5} />
-                    </LineChart>
-                  )}
-                </ResponsiveContainer>
-              </div>
-
-              <div className="panel">
-                <div className="panel-head">
-                  <div>
-                    <div className="panel-title-wrap">
-                      <span className="code-pill">E5</span>
-                      <h3 className="panel-title">Spatial Radius Filter</h3>
-                    </div>
-                    <p className="panel-sub">PostGIS GiST vs MongoDB 2dsphere (50km Yogyakarta, ms)</p>
-                  </div>
-                </div>
-                <ResponsiveContainer width="100%" height={310}>
-                  <BarChart data={e5Chart}>
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={e1Chart}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
                     <XAxis dataKey="scale" stroke="#5c7060" />
                     <YAxis stroke="#5c7060" />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => `${v} rec/s`} />
                     <Legend />
-                    <Bar dataKey="PostGIS" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
                     <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
 
-            <div className="grid-3">
               <div className="panel">
                 <div className="panel-head">
                   <div>
@@ -507,20 +487,46 @@ export default function App() {
                       <span className="code-pill">E2</span>
                       <h3 className="panel-title">Point Lookup Latency</h3>
                     </div>
-                    <p className="panel-sub">Average latency (ms) per lookup</p>
+                    <p className="panel-sub">Average latency (ms) per lookup by gbif_id</p>
                   </div>
                 </div>
-                <ResponsiveContainer width="100%" height={235}>
+                <ResponsiveContainer width="100%" height={260}>
                   <LineChart data={e2Chart}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
                     <XAxis dataKey="scale" stroke="#5c7060" />
                     <YAxis stroke="#5c7060" />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => `${v} ms`} />
                     <Legend />
                     <Line type="monotone" dataKey="PostgreSQL" stroke={DB_COLORS.PostgreSQL} strokeWidth={2.5} />
                     <Line type="monotone" dataKey="MongoDB" stroke={DB_COLORS.MongoDB} strokeWidth={2.5} />
                     <Line type="monotone" dataKey="ClickHouse" stroke={DB_COLORS.ClickHouse} strokeWidth={2.5} />
                   </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <div className="panel-title-wrap">
+                      <span className="code-pill">E3</span>
+                      <h3 className="panel-title">Taxonomy &amp; Year Filter Latency</h3>
+                    </div>
+                    <p className="panel-sub">Average query duration in ms for taxonomy + year filter</p>
+                  </div>
+                </div>
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={e3Chart}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
+                    <XAxis dataKey="scale" stroke="#5c7060" />
+                    <YAxis stroke="#5c7060" />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => `${v} ms`} />
+                    <Legend />
+                    <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[6, 6, 0, 0]} />
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
 
@@ -534,16 +540,41 @@ export default function App() {
                     <p className="panel-sub">obs_per_year avg latency (ms)</p>
                   </div>
                 </div>
-                <ResponsiveContainer width="100%" height={235}>
+                <ResponsiveContainer width="100%" height={260}>
                   <BarChart data={e4Chart}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
                     <XAxis dataKey="scale" stroke="#5c7060" />
                     <YAxis stroke="#5c7060" />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => `${v} ms`} />
                     <Legend />
-                    <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[5, 5, 0, 0]} />
-                    <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[5, 5, 0, 0]} />
-                    <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[5, 5, 0, 0]} />
+                    <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <div className="panel-title-wrap">
+                      <span className="code-pill">E5</span>
+                      <h3 className="panel-title">Spatial Radius Filter</h3>
+                    </div>
+                    <p className="panel-sub">PostGIS GiST vs MongoDB 2dsphere (50km Yogyakarta, ms)</p>
+                  </div>
+                </div>
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={e5Chart}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
+                    <XAxis dataKey="scale" stroke="#5c7060" />
+                    <YAxis stroke="#5c7060" />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => `${v} ms`} />
+                    <Legend />
+                    <Bar dataKey="PostGIS" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -552,25 +583,47 @@ export default function App() {
                 <div className="panel-head">
                   <div>
                     <div className="panel-title-wrap">
-                      <span className="code-pill">E7</span>
-                      <h3 className="panel-title">Storage Footprint</h3>
+                      <span className="code-pill">E6</span>
+                      <h3 className="panel-title">Incremental Sync Lag (1K Events)</h3>
                     </div>
-                    <p className="panel-sub">Total disk usage (MB)</p>
+                    <p className="panel-sub">Outbox sync lag (P50, P95, P99 ms) from PostgreSQL to MongoDB &amp; ClickHouse</p>
                   </div>
                 </div>
-                <ResponsiveContainer width="100%" height={235}>
-                  <BarChart data={e7DiskChart}>
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={e6Chart}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
                     <XAxis dataKey="scale" stroke="#5c7060" />
                     <YAxis stroke="#5c7060" />
-                    <Tooltip contentStyle={tooltipStyle} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => `${v} ms`} />
                     <Legend />
-                    <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[5, 5, 0, 0]} />
-                    <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[5, 5, 0, 0]} />
-                    <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[5, 5, 0, 0]} />
+                    <Bar dataKey="Sync Lag" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <div className="panel-title-wrap">
+                    <span className="code-pill">E7</span>
+                    <h3 className="panel-title">Storage Footprint</h3>
+                  </div>
+                  <p className="panel-sub">Total disk usage (MB)</p>
+                </div>
+              </div>
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={e7DiskChart}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4ebd9" />
+                  <XAxis dataKey="scale" stroke="#5c7060" />
+                  <YAxis stroke="#5c7060" />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend />
+                  <Bar dataKey="PostgreSQL" fill={DB_COLORS.PostgreSQL} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="MongoDB" fill={DB_COLORS.MongoDB} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="ClickHouse" fill={DB_COLORS.ClickHouse} radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
 
             {bench?.e8_ha_failover?.length > 0 && (
@@ -581,27 +634,33 @@ export default function App() {
                       <span className="code-pill">E8</span>
                       <h3 className="panel-title">High Availability &amp; Failover (PostgreSQL + HAProxy)</h3>
                     </div>
-                    <p className="panel-sub">Measured read fallback behavior when primary node is stopped</p>
+                    <p className="panel-sub">Skala 900K • Fase during (primary_down via HAProxy RO) • 3x ulangan per durasi downtime (10s, 20s, 30s)</p>
                   </div>
                 </div>
                 <table>
                   <thead>
                     <tr>
+                      <th>Ulangan</th>
                       <th>Skala</th>
+                      <th>Downtime</th>
                       <th>Failover Time (s)</th>
                       <th>Error Rate (%)</th>
-                      <th>Avg Latency (ms)</th>
+                      <th>P50 Latency (ms)</th>
                       <th>P95 Latency (ms)</th>
+                      <th>P99 Latency (ms)</th>
                     </tr>
                   </thead>
                   <tbody>
                     {bench.e8_ha_failover.map((r, i) => (
                       <tr key={i}>
-                        <td><strong>{r.scale}</strong></td>
+                        <td>{r.run || "-"}</td>
+                        <td>{r.scale}</td>
+                        <td><strong>{r.downtime || r.scale}</strong></td>
                         <td>{r.failover_time_s} s</td>
                         <td><span className="badge ok">{r.error_rate_pct}%</span></td>
-                        <td>{r.avg_ms} ms</td>
+                        <td>{r.p50_ms} ms</td>
                         <td>{r.p95_ms} ms</td>
+                        <td>{r.p99_ms} ms</td>
                       </tr>
                     ))}
                   </tbody>

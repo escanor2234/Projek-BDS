@@ -602,18 +602,60 @@ def benchmark_summary():
                 "cpu": r["cpu"],
             })
 
-    # E8: HAProxy / Failover (PostgreSQL)
+    # E8: HAProxy / Failover (PostgreSQL) — prefer postgres_ha_downtime_metrics.csv (p50, p95, p99)
     e8 = []
-    for r in pg_rows:
-        if r["kode"].startswith("E8."):
+    ha_rows = _read_csv(RESULTS_DIR / "postgres_ha_downtime_metrics.csv")
+    if ha_rows:
+        write_by_dt = {
+            r["downtime_s"]: r.get("write_status", "-")
+            for r in ha_rows
+            if r.get("scenario") == "primary_down" and r.get("listener") == "rw" and r.get("phase") == "during"
+        }
+        for idx, r in enumerate(
+            [row for row in ha_rows if row.get("scenario") == "primary_down" and row.get("listener") == "ro" and row.get("phase") == "during"]
+        ):
+            n_total = int(r.get("n") or 0)
+            err_cnt = int(r.get("error") or 0)
+            err_pct = round((err_cnt / n_total) * 100.0, 2) if n_total > 0 else 0.0
+            run_num = (idx // 3) + 1
             e8.append({
                 "database": "PostgreSQL + HAProxy",
-                "scale": r["skala"],
-                "failover_time_s": float(r["failover_time_s"]),
-                "error_rate_pct": float(r["error_rate_pct"]),
-                "avg_ms": float(r["latency_avg_ms"]),
-                "p95_ms": float(r["latency_p95_ms"]),
+                "run": f"Run #{run_num}",
+                "scale": "900K",
+                "downtime": f"{r['downtime_s']}s",
+                "failover_time_s": float(r["failover_s"] or 0.0),
+                "error_rate_pct": err_pct,
+                "p50_ms": float(r["p50_ms"] or 0.0),
+                "p95_ms": float(r["p95_ms"] or 0.0),
+                "p99_ms": float(r["p99_ms"] or 0.0),
+                "write_status": write_by_dt.get(r["downtime_s"], "-"),
             })
+    else:
+        for r in pg_rows:
+            if r["kode"].startswith("E8."):
+                e8.append({
+                    "database": "PostgreSQL + HAProxy",
+                    "scale": r["skala"],
+                    "failover_time_s": float(r["failover_time_s"]),
+                    "error_rate_pct": float(r["error_rate_pct"]),
+                    "p50_ms": float(r["latency_avg_ms"]),
+                    "p95_ms": float(r["latency_p95_ms"]),
+                    "p99_ms": float(r["latency_p95_ms"]),
+                    "write_status": "-",
+                })
+
+    e6 = []
+    e6_rows = _read_csv(RESULTS_DIR / "e6_sync_metrics.csv")
+    for r in e6_rows:
+        e6.append({
+            "scale": r.get("skala", "1000 Event"),
+            "total_waktu_s": float(r.get("total_waktu_s") or 0.0),
+            "throughput_evt_s": float(r.get("write_throughput_evt_s") or 0.0),
+            "p50_ms": float(r.get("sync_lag_p50_ms") or 0.0),
+            "p95_ms": float(r.get("sync_lag_p95_ms") or 0.0),
+            "p99_ms": float(r.get("sync_lag_p99_ms") or 0.0),
+            "mismatch": int(r.get("mismatch") or 0),
+        })
 
     return {
         "e1_bulk_load": e1,
@@ -621,6 +663,7 @@ def benchmark_summary():
         "e3_filter_taxonomy": e3,
         "e4_aggregation": e4,
         "e5_spatial": e5,
+        "e6_sync": e6,
         "e7_resource_usage": e7,
         "e8_ha_failover": e8,
         "raw_files_present": sorted([p.name for p in RESULTS_DIR.glob("*.csv")]),
