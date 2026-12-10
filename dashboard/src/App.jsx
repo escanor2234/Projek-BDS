@@ -7,6 +7,7 @@ import {
   Activity, ArrowRight, BarChart3, CheckCircle2, Database,
   HardDrive, Home, Leaf, Search, Server, Zap
 } from "lucide-react";
+import { HA_PERCENTILES, summarizeHA } from "./haSummary.js";
 
 const DB_COLORS = {
   PostgreSQL: "#256D5B",
@@ -23,6 +24,199 @@ function pivotByScale(rows, metricKey) {
     });
     return out;
   });
+}
+
+const HA_LABELS = {
+  primary_down: "Primary mati", replica_down: "Replika mati", secondary_down: "Secondary mati",
+  node1_down: "Node 1 mati", node2_down: "Node 2 mati", baseline: "Sebelum downtime",
+  during: "Saat node mati", recovery: "Setelah node kembali", recovery_write: "Uji tulis setelah pulih",
+};
+const HA_COLORS = ["#6f9354", "#256d5b", "#b9771c"];
+const haNumber = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 });
+
+function HAResults({ rows }) {
+  const [filters, setFilters] = useState({});
+  const values = (source, key) => [...new Set(source.map((r) => r[key]).filter(Boolean))];
+  const choose = (key, options, fallback) => [filters[key], fallback, options[0]].find((v) => options.includes(v));
+  const databases = values(rows, "database");
+  const database = choose("database", databases);
+  const dbRows = rows.filter((r) => r.database === database);
+  const scenarios = values(dbRows, "scenario");
+  const scenario = choose("scenario", scenarios, "primary_down");
+  const scenarioRows = dbRows.filter((r) => r.scenario === scenario);
+  const phases = values(scenarioRows, "phase");
+  const phase = choose("phase", phases, "during");
+  const phaseRows = scenarioRows.filter((r) => r.phase === phase);
+  const paths = values(phaseRows, "path");
+  const path = choose("path", paths, "HAProxy RO");
+  const visibleRows = phaseRows.filter((r) => r.path === path);
+  const summary = summarizeHA(visibleRows, scenarioRows);
+  const filter = (key, label, value, options) => options.length > 0 && (
+    <label>
+      <span>{label}</span>
+      <select className="select" value={value} onChange={(e) => setFilters({
+        ...filters,
+        ...(key === "database" ? { scenario: undefined, path: undefined } : {}),
+        ...(key === "scenario" ? { path: undefined } : {}),
+        [key]: e.target.value,
+      })}>
+        {options.map((option) => <option key={option} value={option}>{HA_LABELS[option] ?? option}</option>)}
+      </select>
+    </label>
+  );
+  const show = (value, unit = "") => value == null || value === "" ? "-" : `${value}${unit}`;
+  const verified = (value) => value == null ? "-" : value ? "Yes" : "No";
+  const ratio = (value) => value ? `${value.passed}/${value.total}` : "Tidak tersedia";
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <div className="panel-title-wrap">
+            <span className="code-pill">E8</span>
+            <h3 className="panel-title" id="ha-results-title">High Availability &amp; Failover</h3>
+          </div>
+          <p className="panel-sub">Bandingkan hasil antar durasi downtime. Pilih database, skenario, dan fase untuk melihat ringkasannya.</p>
+        </div>
+      </div>
+      {rows.length ? (
+        <>
+          <div className="filters ha-filters">
+            {filter("database", "Database", database, databases)}
+            {filter("scenario", "Skenario", scenario, scenarios)}
+            {filter("phase", "Fase", phase, phases)}
+            {filter("path", "Jalur HAProxy", path, paths)}
+          </div>
+          {visibleRows.length ? (
+            <>
+              <div className="grid-2 ha-charts">
+                <section className="ha-card">
+                  <h4>Latensi baca (ms)</h4>
+                  <p className="panel-sub">Median P50, P95, dan P99 antar ulangan. Hanya baca yang berhasil.</p>
+                  {summary.some((r) => HA_PERCENTILES.some((metric) => r[metric] != null)) ? (
+                    <ResponsiveContainer width="100%" height={235}>
+                      <BarChart data={summary}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" />
+                        <YAxis width={44} />
+                        <Tooltip formatter={(v) => `${haNumber.format(v)} ms`} labelFormatter={(label, items) => (
+                          `${label} (${items[0]?.payload.runs ?? 0} ulangan)`
+                        )} />
+                        <Legend />
+                        {HA_PERCENTILES.map((metric, i) => (
+                          <Bar key={metric} dataKey={metric} name={metric.split("_")[0].toUpperCase()} fill={HA_COLORS[i]} maxBarSize={32} radius={[4, 4, 0, 0]} />
+                        ))}
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : <p className="ha-empty">Latensi baca tidak tersedia untuk pilihan ini.</p>}
+                </section>
+                <section className="ha-card">
+                  <h4>Keberhasilan baca (%)</h4>
+                  <p className="panel-sub">Total baca sukses dibagi total percobaan dari semua ulangan.</p>
+                  {summary.some((r) => r.successPct != null) ? (
+                    <>
+                      <ResponsiveContainer width="100%" height={210}>
+                        <BarChart data={summary}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="label" />
+                          <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} width={48} tickFormatter={(v) => `${v}%`} />
+                          <Tooltip formatter={(v, _name, { payload }) => [
+                            `${haNumber.format(v)}% (${haNumber.format(payload.successes)}/${haNumber.format(payload.attempts)})`, "Baca sukses",
+                          ]} />
+                          <Bar dataKey="successPct" name="Baca sukses" fill={HA_COLORS[1]} maxBarSize={44} radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                      <ul className="ha-read-rates" aria-label="Persentase baca sukses per durasi">
+                        {summary.map((r) => <li key={r.label}>{r.label}: <strong>{r.successPct == null ? "-" : `${haNumber.format(r.successPct)}%`}</strong></li>)}
+                      </ul>
+                    </>
+                  ) : <p className="ha-empty">Jumlah percobaan baca tidak tersedia untuk pilihan ini.</p>}
+                </section>
+              </div>
+              {summary.some((r) => r.firstWrite || r.verified || r.firstWriteS != null) && (
+                <section className="ha-write">
+                  <h4>Tulis dan replikasi</h4>
+                  <p className="panel-sub">Tulis saat node mati, verifikasi setelah node kembali.{database === "PostgreSQL + HAProxy" ? " Probe tulis memakai jalur HAProxy RW." : ""}</p>
+                  <div className="ha-write-grid">
+                    {summary.map((r) => (
+                      <section className="ha-card" key={r.label}>
+                        <h5>{r.label}</h5>
+                        <dl>
+                          <dt>Tulis pertama berhasil</dt><dd>{ratio(r.firstWrite)}</dd>
+                          {r.firstWriteS != null && <><dt>Median waktu hingga tulis sukses</dt><dd>{haNumber.format(r.firstWriteS)} dtk</dd></>}
+                          <dt>Replikasi terverifikasi</dt><dd>{ratio(r.verified)}</dd>
+                        </dl>
+                      </section>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <details className="ha-details">
+                <summary>Lihat detail per ulangan ({visibleRows.length})</summary>
+                <div className="ha-table" role="region" aria-labelledby="ha-results-title" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Database / Run</th>
+                    <th scope="col">Scenario / Phase</th>
+                    <th scope="col">Path / Target</th>
+                    <th scope="col">Availability</th>
+                    <th scope="col">Read Latency</th>
+                    <th scope="col">Recovery &amp; Writes</th>
+                    <th scope="col">Verification</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map((r, i) => (
+                    <tr key={i}>
+                      <td><strong>{show(r.database)}</strong><div>{show(r.run_id)}</div>{r.scale && <div>Scale: {r.scale}</div>}</td>
+                      <td>
+                        <strong>{show(r.scenario)}</strong>
+                        <div>Phase: {show(r.phase)}</div>
+                        <div>Downtime: {show(r.downtime_s, " s")}</div>
+                      </td>
+                      <td>{show(r.path ?? r.target)}</td>
+                      <td>
+                        <div>Attempts: {show(r.n)}</div>
+                        <div>Successes: {show(r.success)}</div>
+                        <div>Errors: {show(r.error)}</div>
+                        <strong>Error rate: {show(r.error_rate_pct, "%")}</strong>
+                      </td>
+                      <td>{r.phase === "recovery_write" ? "-" : (
+                        <>
+                          {r.avg_ms != null && <div>Avg: {show(r.avg_ms, " ms")}</div>}
+                          <div>P50: {show(r.p50_ms, " ms")}</div>
+                          <div>P95: {show(r.p95_ms, " ms")}</div>
+                          <div>P99: {show(r.p99_ms, " ms")}</div>
+                        </>
+                      )}</td>
+                      <td>
+                        {!r.phase && r.failover_time_s != null && <div>Failover: {show(r.failover_time_s, " s")}</div>}
+                        <div>First successful read: {show(r.first_read_s, " s")}</div>
+                        <div>First write status: {show(r.first_write_status)}</div>
+                        <div>First successful write: {show(r.first_write_s, " s")}</div>
+                        <div>Recovery write: {show(r.recovery_write_status)}</div>
+                        {r.write_latency_ms != null && <div>Write probe latency: {show(r.write_latency_ms, " ms")}</div>}
+                        {"stop_s" in r && <div>Stop: {show(r.stop_s, " s")}</div>}
+                      </td>
+                      <td>
+                        {"verified_primary" in r ? (
+                          <><div>Primary: {verified(r.verified_primary)}</div><div>Replica: {verified(r.verified_replica)}</div></>
+                        ) : <div>Replicas: {verified(r.verified_replicas)}</div>}
+                        {"verification_s" in r && <div>Time: {show(r.verification_s, " s")}</div>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+                </div>
+              </details>
+            </>
+          ) : <p className="panel-sub">No E8 results match these filters.</p>}
+        </>
+      ) : <p className="panel-sub">No E8 results available.</p>}
+    </section>
+  );
 }
 
 export default function App() {
@@ -626,47 +820,7 @@ export default function App() {
               </ResponsiveContainer>
             </div>
 
-            {bench?.e8_ha_failover?.length > 0 && (
-              <div className="panel">
-                <div className="panel-head">
-                  <div>
-                    <div className="panel-title-wrap">
-                      <span className="code-pill">E8</span>
-                      <h3 className="panel-title">High Availability &amp; Failover (PostgreSQL + HAProxy)</h3>
-                    </div>
-                    <p className="panel-sub">Skala 900K • Fase during (primary_down via HAProxy RO) • 3x ulangan per durasi downtime (10s, 20s, 30s)</p>
-                  </div>
-                </div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Ulangan</th>
-                      <th>Skala</th>
-                      <th>Downtime</th>
-                      <th>Failover Time (s)</th>
-                      <th>Error Rate (%)</th>
-                      <th>P50 Latency (ms)</th>
-                      <th>P95 Latency (ms)</th>
-                      <th>P99 Latency (ms)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bench.e8_ha_failover.map((r, i) => (
-                      <tr key={i}>
-                        <td>{r.run || "-"}</td>
-                        <td>{r.scale}</td>
-                        <td><strong>{r.downtime || r.scale}</strong></td>
-                        <td>{r.failover_time_s} s</td>
-                        <td><span className="badge ok">{r.error_rate_pct}%</span></td>
-                        <td>{r.p50_ms} ms</td>
-                        <td>{r.p95_ms} ms</td>
-                        <td>{r.p99_ms} ms</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {bench && <HAResults rows={bench.e8_ha_failover ?? []} />}
           </>
         )}
 

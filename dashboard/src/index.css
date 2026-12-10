@@ -507,6 +507,86 @@ body {
   margin-bottom: 16px;
 }
 
+.ha-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.86rem;
+}
+
+.ha-filters select {
+  max-width: 100%;
+}
+
+.ha-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.ha-card h4,
+.ha-card h5,
+.ha-write h4 {
+  margin: 0 0 5px;
+}
+
+.ha-empty {
+  padding: 32px 0;
+  font-size: 0.86rem;
+}
+
+.ha-read-rates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.ha-write-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.ha-write-grid dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 10px;
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.ha-write-grid dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+.ha-details {
+  margin-top: 16px;
+}
+
+.ha-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.ha-table {
+  overflow-x: auto;
+}
+
+.ha-table th,
+.ha-table td {
+  white-space: nowrap;
+  vertical-align: top;
+}
+
 .input,
 .select {
   background: var(--bg);

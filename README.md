@@ -75,3 +75,28 @@ ORDER BY id;
 
 Tabel `MergeTree` lama tidak otomatis direplikasi. Setup ini untuk demo lokal:
 semua container berbagi satu host, dan Keeper hanya punya satu anggota.
+
+## Benchmark E8 MongoDB dan ClickHouse
+
+Jalankan dari root proyek saat stack Compose lokal sehat. Tes ini sengaja
+mematikan satu node pada satu waktu, jadi dashboard bisa terganggu sementara.
+Worker MongoDB dibangun dan dijalankan di jaringan Compose, tanpa akses ke
+Docker socket. Probe disimpan di koleksi/tabel khusus yang dibersihkan setelah
+tes; tabel observasi dan hasil E8 PostgreSQL tidak diubah.
+
+```powershell
+uv run python -m benchmark.run_ha_all --database mongo --scenario primary_down --downtime 10 --runs 1 --samples 50 --output benchmark/results/ha_smoke.csv
+uv run python -m benchmark.run_ha_all --database clickhouse --scenario node1_down --downtime 10 --runs 1 --samples 50 --output benchmark/results/ha_smoke.csv
+uv run python -m benchmark.run_ha_all
+```
+
+Perintah terakhir mencatat tiga run untuk setiap skenario dan durasi 10, 20,
+dan 30 detik ke `benchmark/results/ha_downtime_mongo_ch.csv` (dibaca dashboard).
+Jendela downtime dihitung setelah `docker compose stop` selesai. Kolom
+`stop_s` mencatat waktu perintah itu secara terpisah. P50/P95/P99 hanya
+menggunakan baca yang berhasil; waktu sukses baca/tulis di fase `during`
+diukur dari awal jendela. Jika baca/tulis tidak berhasil dalam jendela itu,
+waktunya kosong. Beban dan jalur klien tidak identik dengan PostgreSQL:
+MongoDB dan ClickHouse membaca data probe, bukan data observasi. Tulis
+MongoDB memakai majority acknowledgement, sedangkan ClickHouse menerima
+tulis pada node aktif dan mengecek replikasinya setelah node kembali.

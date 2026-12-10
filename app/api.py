@@ -93,6 +93,84 @@ def _read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _ha_results(pg_rows: list[dict]) -> list[dict]:
+    def text(row, key):
+        return (row.get(key) or "").strip() or None
+
+    def number(row, key, cast=float):
+        value = text(row, key)
+        return cast(value) if value is not None else None
+
+    def boolean(row, key):
+        return {"true": True, "false": False}.get((text(row, key) or "").lower())
+
+    def samples(row):
+        counts = {key: number(row, key, int) for key in ("n", "success", "error")}
+        n, error = counts["n"], counts["error"]
+        return {
+            **counts,
+            "error_rate_pct": round(error / n * 100, 2) if n and error is not None else None,
+            **{key: number(row, key) for key in ("p50_ms", "p95_ms", "p99_ms")},
+        }
+
+    e8 = []
+    pg_ha = _read_csv(RESULTS_DIR / "postgres_ha_downtime_metrics.csv")
+    for row in pg_ha:
+        phase, listener = text(row, "phase"), text(row, "listener")
+        downtime, status = text(row, "downtime_s"), text(row, "write_status")
+        first_read = number(row, "failover_s")  # PG times the first successful read from downtime start.
+        e8.append({
+            "database": "PostgreSQL + HAProxy",
+            "run_id": text(row, "run_id"),
+            "scale": "900K",
+            "scenario": text(row, "scenario"),
+            "listener": listener,
+            "path": f"HAProxy {listener.upper()}" if listener else None,
+            "phase": phase,
+            "downtime_s": number(row, "downtime_s"),
+            "downtime": f"{downtime}s" if downtime is not None else None,
+            **samples(row),
+            "failover_time_s": first_read,
+            "first_read_s": first_read,
+            "write_status": status,
+            "first_write_status": status if phase == "during" else None,
+            "first_write_s": None,  # Probe latency is not time to first successful write.
+            "recovery_write_status": status if phase == "recovery_write" else None,
+            "write_latency_ms": number(row, "write_latency_ms"),
+            "verified_primary": boolean(row, "verified_primary"),
+            "verified_replica": boolean(row, "verified_replica"),
+        })
+
+    if not pg_ha:
+        for row in pg_rows:
+            if row["kode"].startswith("E8."):
+                e8.append({
+                    "database": "PostgreSQL + HAProxy",
+                    "scale": row["skala"],
+                    "failover_time_s": number(row, "failover_time_s"),
+                    "error_rate_pct": number(row, "error_rate_pct"),
+                    "avg_ms": number(row, "latency_avg_ms"),
+                    "p50_ms": None,
+                    "p95_ms": number(row, "latency_p95_ms"),
+                    "p99_ms": None,
+                    "write_status": None,
+                })
+
+    for row in _read_csv(RESULTS_DIR / "ha_downtime_mongo_ch.csv"):
+        e8.append({
+            **{key: text(row, key) for key in (
+                "run_id", "database", "scenario", "target", "phase",
+                "first_write_status", "recovery_write_status",
+            )},
+            **samples(row),
+            **{key: number(row, key) for key in (
+                "downtime_s", "first_read_s", "first_write_s", "stop_s", "verification_s",
+            )},
+            "verified_replicas": boolean(row, "verified_replicas"),
+        })
+    return e8
+
+
 @app.get("/health")
 def health():
     status = {}
@@ -602,48 +680,6 @@ def benchmark_summary():
                 "cpu": r["cpu"],
             })
 
-    # E8: HAProxy / Failover (PostgreSQL) — prefer postgres_ha_downtime_metrics.csv (p50, p95, p99)
-    e8 = []
-    ha_rows = _read_csv(RESULTS_DIR / "postgres_ha_downtime_metrics.csv")
-    if ha_rows:
-        write_by_dt = {
-            r["downtime_s"]: r.get("write_status", "-")
-            for r in ha_rows
-            if r.get("scenario") == "primary_down" and r.get("listener") == "rw" and r.get("phase") == "during"
-        }
-        for idx, r in enumerate(
-            [row for row in ha_rows if row.get("scenario") == "primary_down" and row.get("listener") == "ro" and row.get("phase") == "during"]
-        ):
-            n_total = int(r.get("n") or 0)
-            err_cnt = int(r.get("error") or 0)
-            err_pct = round((err_cnt / n_total) * 100.0, 2) if n_total > 0 else 0.0
-            run_num = (idx // 3) + 1
-            e8.append({
-                "database": "PostgreSQL + HAProxy",
-                "run": f"Run #{run_num}",
-                "scale": "900K",
-                "downtime": f"{r['downtime_s']}s",
-                "failover_time_s": float(r["failover_s"] or 0.0),
-                "error_rate_pct": err_pct,
-                "p50_ms": float(r["p50_ms"] or 0.0),
-                "p95_ms": float(r["p95_ms"] or 0.0),
-                "p99_ms": float(r["p99_ms"] or 0.0),
-                "write_status": write_by_dt.get(r["downtime_s"], "-"),
-            })
-    else:
-        for r in pg_rows:
-            if r["kode"].startswith("E8."):
-                e8.append({
-                    "database": "PostgreSQL + HAProxy",
-                    "scale": r["skala"],
-                    "failover_time_s": float(r["failover_time_s"]),
-                    "error_rate_pct": float(r["error_rate_pct"]),
-                    "p50_ms": float(r["latency_avg_ms"]),
-                    "p95_ms": float(r["latency_p95_ms"]),
-                    "p99_ms": float(r["latency_p95_ms"]),
-                    "write_status": "-",
-                })
-
     e6 = []
     e6_rows = _read_csv(RESULTS_DIR / "e6_sync_metrics.csv")
     for r in e6_rows:
@@ -665,6 +701,6 @@ def benchmark_summary():
         "e5_spatial": e5,
         "e6_sync": e6,
         "e7_resource_usage": e7,
-        "e8_ha_failover": e8,
+        "e8_ha_failover": _ha_results(pg_rows),
         "raw_files_present": sorted([p.name for p in RESULTS_DIR.glob("*.csv")]),
     }
