@@ -64,6 +64,7 @@ CREATE INDEX IF NOT EXISTS idx_occ_taxon_year ON occurrences (taxon_key, event_y
 CREATE INDEX IF NOT EXISTS idx_occ_event_date ON occurrences (event_date);
 CREATE INDEX IF NOT EXISTS idx_occ_province   ON occurrences (state_province);
 CREATE INDEX IF NOT EXISTS idx_occ_geom_gist  ON occurrences USING GIST (geom);
+CREATE INDEX IF NOT EXISTS idx_occ_geog_gist  ON occurrences USING GIST ((geom::geography));
 
 -- 4. Raw / Bronze Layer: verbatim GBIF row + lineage (for reconstruction test)
 CREATE TABLE IF NOT EXISTS occurrence_raw (

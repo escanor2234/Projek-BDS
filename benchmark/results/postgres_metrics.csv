@@ -11,9 +11,9 @@ E3.3,Filter Taksonomi & Waktu,900K,,,18.07,55.317,86.002,1000,,,,,,,,,,,legacy
 E4.1,Agregasi Analitik,300K,,,6.93,144.382,205.955,82,,,,,,,,,,,legacy
 E4.2,Agregasi Analitik,600K,,,1.0,999.928,1261.654,92,,,,,,,,,,,legacy
 E4.3,Agregasi Analitik,900K,,,1.08,929.967,1437.105,98,,,,,,,,,,,legacy
-E5.1,Spatial Filter,300K,,,0.27,3765.259,6486.264,1000,,,,,,,,,,,legacy
-E5.2,Spatial Filter,600K,,,0.21,4755.531,7457.158,1000,,,,,,,,,,,legacy
-E5.3,Spatial Filter,900K,,,0.36,2798.835,4749.831,1000,,,,,,,,,,,legacy
+E5.1,Spatial Filter,300K,,,9.68,103.351,317.847,1000,,,,,,,,,,,legacy
+E5.2,Spatial Filter,600K,,,18.15,55.105,125.176,1000,,,,,,,,,,,legacy
+E5.3,Spatial Filter,900K,,,20.67,48.365,85.081,1000,,,,,,,,,,,legacy
 E6.1,Incremental Sync,1K Event,,,,,,,,,,,,,,,,,legacy
 E7.1,Resource Usage,300K,,,,,,,,,,,110 MB,301.6MiB,21.49%,282MB / 5.01GB,,,legacy
 E7.2,Resource Usage,600K,,,,,,,,,,,196 MB,353.4MiB,0.53%,302MB / 5.43GB,,,legacy
